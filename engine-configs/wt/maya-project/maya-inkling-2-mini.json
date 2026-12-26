@@ -1,0 +1,78 @@
+{
+ "exe": "/home/user/strata/wt/maya-project/build-park/maya-ik2",
+ "args": [
+  "--model",
+  "/home/user/strata/wt/maya-project/models/Inkling-2-Mini/Inkling-2-Mini-UD-Q4_K_XL.gguf",
+  "--max-context",
+  "262144",
+  "--gpus",
+  "2",
+  "--draft",
+  "/home/user/strata/wt/maya-project/models/Inkling-2-Mini/dspark-Inkling-2-Mini-Q8_0.gguf",
+  "--drafting",
+  "on",
+  "--ablate",
+  "/home/user/strata/wt/Maya-data/models/refusal-directions/Inkling-2-Mini-refusal-direction.gguf",
+  "--ablate-default",
+  "off"
+ ],
+ "cwd": "/home/user/strata/wt/maya-project",
+ "tokenizer": "/home/user/strata/wt/maya-project/models/Inkling-2-Mini/maya-ik2/tokenizer",
+ "model_name": "Inkling-2-Mini (UD-Q4_K_XL)",
+ "gpu": [
+  0,
+  1
+ ],
+ "sampling": {
+  "temperature": 1.0,
+  "top_p": 1.0
+ },
+ "reasoning_effort": "high",
+ "lib_dirs": [
+  "/usr/local/cuda-12.2/lib64",
+  "/usr/local/cuda-12.2/targets/x86_64-linux/lib"
+ ],
+ "port": 8080,
+ "vision": {
+  "exe": "/home/user/strata/wt/maya-project/build-vision/bin/maya-vision",
+  "mmproj": "/home/user/strata/wt/maya-project/models/Inkling-2-Mini/mmproj-BF16.gguf",
+  "gpu": true
+ },
+ "env": {
+  "IK2_KV": "fp8",
+  "IK2_WARM": "/home/user/strata/wt/maya-project/data/expert-profile-ik2mini.bin",
+  "IK2_OVERLAY": "/home/user/strata/wt/maya-project/models/Inkling-2-Mini/ik2-nvfp4-20-23.gguf",
+  "IK2_DRAFT_VOCAB": "/home/user/strata/wt/maya-project/data/ik2-draft-vocab-32768.txt",
+  "IK2_ONE_POLLER": "1",
+  "IK2_TWO_DYN": "1",
+  "IK2_TWO_DYN_OFF": "1",
+  "IK2_TIER_W": "6-17:0.25",
+  "IK2_TWO_BAL": "0.15",
+  "IK2_X_FUSE": "1",
+  "IK2_HEAD_SPLIT": "0.49",
+  "IK2_DRAFT_Q4": "1",
+  "IK2_PARK": "1",
+  "IK2_PARK_DISK": "/home/user/.cache/maya-ik2-park",
+  "IK2_PARK_N": "4"
+ },
+ "log": "/home/user/strata/wt/maya-project/maya-inkling-2-mini.log",
+ "installer": {
+  "family": "ik2",
+  "quant": "unsloth UD-Q4_K_XL",
+  "ik2_quant": "ud-q4_k_xl",
+  "drafting": "auto",
+  "models_dir": "/home/user/strata/wt/Maya-data/models",
+  "model_dir": "/home/user/strata/wt/maya-project/models/Inkling-2-Mini",
+  "experimental": true,
+  "written": "2026-11-26 21:00",
+  "ablate": "loaded",
+  "thinking_budget_set": true
+ },
+ "ablate": {
+  "file": "/home/user/strata/wt/Maya-data/models/refusal-directions/Inkling-2-Mini-refusal-direction.gguf",
+  "model": "Inkling-2-Mini",
+  "fitted_on": "UD-Q4_K_XL",
+  "default": true
+ },
+ "thinking_budget": 32768
+}

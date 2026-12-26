@@ -1,0 +1,12 @@
+{
+  "name": "subagent-serial",
+  "version": "0.2.0",
+  "description": "opencode 2.4+: o agente principal delega e segue; os subagentes em modelo local nascem todos e falam com o modelo um por vez em cada sessão principal.",
+  "type": "module",
+  "exports": {
+    ".": "./index.js"
+  },
+  "scripts": {
+    "test": "node --test"
+  }
+}

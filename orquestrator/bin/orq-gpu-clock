@@ -1,0 +1,16 @@
+#!/bin/bash
+# orq-gpu-clock lock MHZ | reset - teto de clock das GPUs NVIDIA, chamado pelo orquestrador via `sudo -n`.
+# Instalado em /usr/local/sbin (dono root) por bin/install-gpu-clock.sh; o sudoers libera so este arquivo.
+set -u
+case "${1:-}" in
+  lock)
+    mhz="${2:-}"
+    if ! [[ "$mhz" =~ ^[0-9]+$ ]] || (( mhz < 900 || mhz > 2100 )); then
+      echo "orq-gpu-clock: MHZ deve ser um inteiro entre 900 e 2100" >&2; exit 2
+    fi
+    exec /usr/bin/nvidia-smi -lgc "210,$mhz" ;;
+  reset)
+    exec /usr/bin/nvidia-smi -rgc ;;
+  *)
+    echo "uso: orq-gpu-clock lock MHZ | reset" >&2; exit 2 ;;
+esac

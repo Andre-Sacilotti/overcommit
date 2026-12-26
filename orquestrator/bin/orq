@@ -1,0 +1,323 @@
+#!/usr/bin/env python3
+"""CLI do orquestrador: consultores, herdr, delegacao e status.
+
+  bin/orq planners enable|disable <id>
+  bin/orq reviewers enable|disable <id>
+  bin/orq consultants
+  bin/orq herdr start|stop|status
+  bin/orq render-delegation [--out PATH]
+  bin/orq status
+  bin/orq bridge
+  bin/orq serve [-- ...]
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from orq.config import load_bridge_config        # noqa: E402
+from orq.store import Store                       # noqa: E402
+
+
+def _cfg(path: str) -> dict:
+    return load_bridge_config(path)
+
+
+def _store(cfg: dict) -> Store:
+    return Store(Path(cfg["state_dir"]) / "orq.db")
+
+
+def _herdr_bin() -> str:
+    return shutil.which("herdr") or os.path.expanduser("~/.local/bin/herdr")
+
+
+def _herdr_env() -> dict:
+    env = {**os.environ}
+    path = env.get("PATH", "")
+    extra = [os.path.expanduser("~/.local/bin"), os.path.expanduser("~/.opencode/bin")]
+    env["PATH"] = ":".join([p for p in extra if p not in path.split(":")] + [path])
+    return env
+
+
+def _herdr_cmd(cfg: dict, *args: str) -> list[str]:
+    session = cfg["consultants"].get("herdr_session") or "orq"
+    return [_herdr_bin(), "--session", session, *args]
+
+
+def cmd_toggle(cfg: dict, kind: str, cid: str, enable: bool) -> int:
+    specs = cfg["consultants"].get("planners" if kind == "planner" else "reviewers") or {}
+    if cid not in specs:
+        print(f"consultor {cid!r} nao existe para {kind}", file=sys.stderr)
+        return 2
+    store = _store(cfg)
+    try:
+        store.seed_consultants(cfg["consultants"].get("planners"),
+                               cfg["consultants"].get("reviewers"))
+        store.set_consultant(kind, cid, enable)
+    finally:
+        store.close()
+    print(f"{kind}/{cid}: {'ligado' if enable else 'desligado'}")
+    return 0
+
+
+def cmd_consultants(cfg: dict) -> int:
+    store = _store(cfg)
+    try:
+        store.seed_consultants(cfg["consultants"].get("planners"),
+                               cfg["consultants"].get("reviewers"))
+        states = {(c["kind"], c["consultant"]): c["enabled"] for c in store.consultants()}
+    finally:
+        store.close()
+    for kind, key in (("planner", "planners"), ("reviewer", "reviewers")):
+        for cid, spec in (cfg["consultants"].get(key) or {}).items():
+            on = states.get((kind, cid), int(bool(spec.get("enabled"))))
+            print(f"{kind:8} {cid:10} {'ON ' if on else 'off'}  "
+                  f"{spec.get('harness'):8} {spec.get('model')}")
+    print("chain:", " -> ".join(cfg["consultants"].get("chain") or []))
+    return 0
+
+
+def cmd_herdr(cfg: dict, action: str) -> int:
+    session = cfg["consultants"].get("herdr_session") or "orq"
+    if not Path(_herdr_bin()).exists():
+        print("herdr nao instalado em ~/.local/bin/herdr", file=sys.stderr)
+        return 2
+    if action == "start":
+        r = subprocess.run(_herdr_cmd(cfg, "status", "server"), capture_output=True, text=True)
+        if r.returncode == 0 and "status: running" in r.stdout:
+            print(f"herdr sessao {session} ja esta rodando")
+            return 0
+        state = Path(cfg["state_dir"])
+        state.mkdir(parents=True, exist_ok=True)
+        log = (state / "herdr-orq.log").open("ab")
+        try:
+            p = subprocess.Popen(_herdr_cmd(cfg, "server"), env=_herdr_env(), cwd=str(ROOT),
+                                 stdout=log, stderr=subprocess.STDOUT,
+                                 start_new_session=True)
+        finally:
+            log.close()
+        (state / "herdr-orq.pid").write_text(str(p.pid))
+        for _ in range(60):
+            r = subprocess.run(_herdr_cmd(cfg, "status", "server"), capture_output=True,
+                               text=True)
+            if r.returncode == 0 and "status: running" in r.stdout:
+                print(f"herdr sessao {session} no ar (pid {p.pid})")
+                print(f"anexe com: herdr session attach {session}")
+                return 0
+            time.sleep(0.25)
+        print(f"herdr nao subiu; veja {state / 'herdr-orq.log'}", file=sys.stderr)
+        return 1
+    if action == "stop":
+        r = subprocess.run([_herdr_bin(), "session", "stop", session],
+                           capture_output=True, text=True)
+        sys.stdout.write(r.stdout)
+        sys.stderr.write(r.stderr)
+        return r.returncode
+    if action == "status":
+        r = subprocess.run(_herdr_cmd(cfg, "status", "server"), capture_output=True, text=True)
+        sys.stdout.write(r.stdout)
+        sys.stderr.write(r.stderr)
+        return r.returncode
+    return 2
+
+
+def _delegation_text(cfg: dict) -> str:
+    store = _store(cfg)
+    try:
+        store.seed_consultants(cfg["consultants"].get("planners"),
+                               cfg["consultants"].get("reviewers"))
+        states = {(c["kind"], c["consultant"]): c["enabled"] for c in store.consultants()}
+    finally:
+        store.close()
+    base = (ROOT / "omp" / "delegation.md").read_text(encoding="utf-8")
+    planners = [cid for cid in (cfg["consultants"].get("planners") or {})
+                if states.get(("planner", cid), int(bool((cfg["consultants"]["planners"][cid] or {}).get("enabled"))))]
+    reviewers = [cid for cid in (cfg["consultants"].get("reviewers") or {})
+                 if states.get(("reviewer", cid), int(bool((cfg["consultants"]["reviewers"][cid] or {}).get("enabled"))))]
+    lines = ["", "## Consultores externos (ponte orq-bridge)", ""]
+    if planners or reviewers:
+        lines += [
+            "Voce tem ferramentas MCP de consultoria externa, somente leitura:",
+            "- `consult_planner`: planejamento dificil/arquitetura. Use antes de uma delegacao grande.",
+            "- `adversarial_review`: revisao adversarial de uma mudanca (target=diff).",
+            "- `consult_followup` / `consult_close` / `consultants_status`.",
+            "",
+            f"Planejadores ligados: {', '.join(planners) or 'nenhum'}.",
+            f"Revisores ligados: {', '.join(reviewers) or 'nenhum'}.",
+            "",
+            "Regras:",
+            "- Nao use consultor externo para tarefa trivial; o custo e a latencia nao compensam.",
+            "- O consultor e somente leitura: peca plano/revisao, nunca edicao.",
+            "- Se a ferramenta devolver `blocked`, PARE e peca ao usuario para anexar ao herdr;",
+            "  nunca aprove nada sozinho. Use `consult_followup` depois que o usuario resolver.",
+            "- Se `consult_planner` devolver `status: delegated` com uma instrucao para o local,",
+            "  use `task` com `agent: planner` e o brief indicado.",
+        ]
+    else:
+        lines += ["Nenhum consultor externo esta ligado. Use apenas `task` com `agent: planner`."]
+    return base.rstrip() + "\n" + "\n".join(lines) + "\n"
+
+
+def cmd_render_delegation(cfg: dict, out: str | None) -> int:
+    text = _delegation_text(cfg)
+    if out:
+        p = Path(out).expanduser()
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8")
+        print(p)
+    else:
+        sys.stdout.write(text)
+    return 0
+
+
+def cmd_status(cfg: dict) -> int:
+    import httpx
+    out = {"scheduler": None, "herdr": None, "consultants": None}
+    try:
+        r = httpx.get(cfg["scheduler_url"] + "/health", timeout=3)
+        out["scheduler"] = {"status": r.status_code, "body": r.json()}
+        r = httpx.get(cfg["scheduler_url"] + "/api/consultants", timeout=3)
+        out["consultants"] = r.json()
+    except Exception as e:
+        out["scheduler"] = {"error": repr(e)}
+    if Path(_herdr_bin()).exists():
+        r = subprocess.run(_herdr_cmd(cfg, "status", "server"), capture_output=True, text=True)
+        out["herdr"] = {"code": r.returncode, "out": r.stdout.strip(), "err": r.stderr.strip()}
+    else:
+        out["herdr"] = {"error": "herdr nao instalado em ~/.local/bin/herdr"}
+    print(json.dumps(out, ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_gc(cfg: dict) -> int:
+    """Fecha panes/abas/servidores de consultas antigas e orfaos."""
+    import psutil
+    from bridge.herdr import Herdr, HerdrError
+    store = _store(cfg)
+    try:
+        consults = store.list_consults(500)
+    finally:
+        store.close()
+    keep = float(cfg["consultants"].get("keep_open_s", 600) or 0)
+    now = time.time()
+    h = Herdr(session=cfg["consultants"].get("herdr_session"), cwd=str(ROOT))
+    closed = []
+    for rec in consults:
+        ended = rec.get("ended_ts") or rec.get("started_ts") or now
+        if now - ended < keep:
+            continue
+        try:
+            meta = json.loads(rec.get("meta_json") or "{}")
+        except (ValueError, TypeError):
+            meta = {}
+        pane, tab, ws = rec.get("pane_id"), rec.get("tab_id"), rec.get("workspace_id")
+        if pane:
+            try:
+                h.pane_close(pane)
+                closed.append(f"pane {pane}")
+            except HerdrError:
+                pass
+        if meta.get("owns_tab") and tab:
+            try:
+                h.tab_close(tab)
+                closed.append(f"tab {tab}")
+            except HerdrError:
+                pass
+        if meta.get("owns_workspace") and ws:
+            try:
+                h.workspace_close(ws)
+                closed.append(f"workspace {ws}")
+            except HerdrError:
+                pass
+        pid = meta.get("opencode_pid")
+        if pid:
+            try:
+                p = psutil.Process(int(pid))
+                cmd = p.cmdline()
+                if p.is_running() and "--hostname" in cmd and any("opencode" in x for x in cmd):
+                    p.terminate()
+                    closed.append(f"opencode pid {pid}")
+            except psutil.Error:
+                pass
+    # rede de seguranca: servidores dedicados que ficaram com PPID 1
+    for p in psutil.process_iter(["pid", "ppid", "cmdline"]):
+        try:
+            cmd = p.info.get("cmdline") or []
+            if (p.info.get("ppid") == 1 and "serve" in cmd and "--hostname" in cmd
+                    and any("opencode" in x for x in cmd)):
+                p.terminate()
+                closed.append(f"opencode pid {p.info['pid']}")
+        except psutil.Error:
+            pass
+    print("gc:", ", ".join(closed) if closed else "nada a limpar")
+    return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--config", default=str(ROOT / "config.yaml"))
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    for kind, name in (("planner", "planners"), ("reviewer", "reviewers")):
+        p = sub.add_parser(name)
+        p.add_argument("action", choices=["enable", "disable"])
+        p.add_argument("id")
+
+    sub.add_parser("consultants")
+
+    p = sub.add_parser("herdr")
+    p.add_argument("action", choices=["start", "stop", "status"])
+
+    p = sub.add_parser("render-delegation")
+    p.add_argument("--out")
+
+    sub.add_parser("status")
+
+    sub.add_parser("gc")
+
+    sub.add_parser("bridge")
+
+    p = sub.add_parser("serve")
+    p.add_argument("args", nargs=argparse.REMAINDER)
+
+    a = ap.parse_args()
+    cfg = _cfg(a.config)
+
+    if a.cmd == "planners":
+        return cmd_toggle(cfg, "planner", a.id, a.action == "enable")
+    if a.cmd == "reviewers":
+        return cmd_toggle(cfg, "reviewer", a.id, a.action == "enable")
+    if a.cmd == "consultants":
+        return cmd_consultants(cfg)
+    if a.cmd == "herdr":
+        return cmd_herdr(cfg, a.action)
+    if a.cmd == "render-delegation":
+        return cmd_render_delegation(cfg, a.out)
+    if a.cmd == "status":
+        return cmd_status(cfg)
+    if a.cmd == "gc":
+        return cmd_gc(cfg)
+    if a.cmd == "bridge":
+        os.execv(sys.executable, [sys.executable, str(ROOT / "bridge" / "mcp_server.py"),
+                                  "--config", a.config])
+    if a.cmd == "serve":
+        argv = [sys.executable, str(ROOT / "scheduler.py"), "--config", a.config]
+        if a.args and a.args[0] == "--":
+            a.args = a.args[1:]
+        os.execv(sys.executable, argv + a.args)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

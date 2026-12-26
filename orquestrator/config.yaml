@@ -1,0 +1,412 @@
+# orquestrator: um modelo na GPU por vez (2x RTX 3060 12 GB). Modelos pelo nome real "<nome> (<quant>)" (sem codinomes):
+#
+#   Inkling-2-Mini (UD-Q4_K_XL)                        maya
+#   Qwen4-35B-A3B (UD-Q2_K_XL 262K int8)               strata (engine FRITTATA, MTP, 2 slots)
+#   Qwen4-35B-A3B-Cyber (Q4_K_M 262K int8)             strata (engine FRITTATA, MTP)
+#   Qwen4-35B-A3B (UD-Q4_K_XL 262K int8)               strata (engine FRITTATA, DFlash2)
+#   Swift-Qwen4-35B-A3B (Q4_K_XL 262K int8)            strata (engine FRITTATA, DFlash2)
+#   NemoChonk-Nano-95B-A7B-Preview (Maya-S-IQ2_M)      maya-nemochonk (TP híbrido, experts VRAM+CPU)
+#
+# Config de producao: o orquestrador roda desta pasta (~/overcommit/orquestrator, unit system/orquestrator.service).
+# Detalhes e numeros dos modelos: MODELS.md. Mudou algo aqui? scheduler.py --check, restart com o orquestrador ocioso, commit.
+#
+# Medidas de 2026-11-18 (tools/spike.sh + tools/probe.py; "tool N/N" = tool calls corretos, COM thinking ligado).
+# Os modelos llama (Sage, Miro, Hemmingway, Qwen3.5-4B 3D) e hy4-flash foram removidos em 01/12/2026.
+
+listen: {host: 127.0.0.1, port: 8080}
+state_dir: ~/.local/state/orquestrator
+
+gpu:
+  check: true
+  busy_mib: 500          # VRAM de computacao (fora processos de desktop) abaixo da qual a GPU conta como livre
+  free_timeout_s: 90
+  poll_s: 0.2            # checagem da VRAM livre entre um modelo e outro
+
+policy:
+  idle_grace_s: 20       # worker -> worker: o atual so cede depois de ocioso por tanto tempo
+  max_hold_s: 600        # ...ou depois de tanto tempo no ar (no proximo instante ocioso)
+  min_dwell_s: 0         # tempo minimo no ar antes de ceder a/para o root
+  max_queue: 64
+  sse_keepalive_s: 10    # comentario SSE enquanto o modelo carrega (evita timeout do cliente)
+  ready_poll_s: 0.1      # readiness enquanto o backend carrega (era 1 s fixo)
+  # Teto de clock das GPUs enquanto um modelo (LLM ou voz) esta no ar (28/11/2026): no Inkling-2-Mini a
+  # geracao perde ~8% e o prefill ~3%, e a energia a mais no teto cai ~35%. Sem modelo, o clock volta ao normal.
+  # Precisa de `sudo bash bin/install-gpu-clock.sh` (uma vez). 0 desliga.
+  gpu_clock_cap_mhz: 1500
+
+# Guarda de memoria (20/11/2026; sem descarga desde 29/11/2026). So observa: status.memory e o evento
+# mem_warn. RAM baixa NUNCA descarrega o modelo (a descarga matava as conversas guardadas em RAM pelo
+# engine, o cache). critical_gib/critical_for_s/psi_full_avg10 so definem o nivel "critical" do status.
+# Nos modelos com `ram_guard: true` ela ainda vigia o motor: se o earlyoom/kernel matar so o filho, derruba
+# o resto (engine_lost) e os loads seguintes usam `profile_lowram` por lowram_hold_s. O load tambem escolhe
+# o perfil leve se a MemAvailable ja estiver abaixo de lowram_below_gib.
+# earlyoom (tools/earlyoom.default) evita os motores (--avoid maya|strata|llama) e os backends nao ganham
+# mais oom_score_adj 900: com RAM a 4% ele mata outro processo, nao o modelo.
+memory_guard:
+  enabled: true
+  warn_gib: 2.5          # aviso abaixo disso (era 3,5: o coder vive com ~2,8-3,2 GiB livres)
+  critical_gib: 1.5      # nivel "critical" no status abaixo disto (nao mata nada)
+  critical_for_s: 3
+  psi_full_avg10: 10
+  lowram_hold_s: 1800
+  lowram_below_gib: 16
+
+# Pre-leitura dos GGUFs (modelos llama com `prefetch: true`). O loader do llama le o arquivo numa thread
+# (~0,9 GB/s); 4 threads tiram ~1,6 GB/s do NVMe (que esta num slot PCIe 2.0 x4 do chipset). No load as
+# threads leem a frente do llama; com um modelo no ar, o prewarm le o provavel proximo e tira do cache o
+# arquivo do modelo atual.
+prefetch:
+  enabled: true
+  threads: 4
+  reserve_gib: 4
+  prewarm: true
+
+models:
+  # Inkling-2-Mini (Thinking Machines) no Project Maya (/home/user/strata/wt/maya-project, branch local
+  # local/ik2-measure, commit 66e6f0e7, 28/11/2026), config validado maya-inkling-2-mini.json: build/maya-ik2,
+  # MoE em loop 26,2B/3,4B ativos, UD-Q4_K_XL (17,6 GB) com os experts das camadas 20-23 em NVFP4
+  # (IK2_OVERLAY), KV f16, ctx 120000 (f16 com 150K/200K nao cabe ao lado do drafter), thinking_budget 32768,
+  # drafter dspark Q8_0 com as matrizes em 4 bits (so muda os rascunhos), divisao do head e dos experts
+  # entre as duas 3060 (IK2_* no env do json), ablacao carregada (default off).
+  # Qualidade contra a base com KV f16: 99,70% (codigo) / 99,25% (prosa) de top-1 igual.
+  # Medido em 28/11, contexto curto, pedidos de codigo: ~130-135 tok/s greedy, ~112-125 a temperatura 1;
+  # ~65 tok/s a ~100K de profundidade. Backups: build/maya-ik2.prev-480c54d3 e
+  # maya-inkling-2-mini.json.bak-20261128 (o config antigo: KV fp8, ctx 200000).
+  # IK2_PARK=1 (28/11): o engine guarda em RAM fixada ate 2 conversas (agente principal e subagente) e volta
+  # para elas por copia, sem prefill: troca medida ~2,7 s contra 36-74 s frio, respostas identicas, zero
+  # gravacao no NVMe, ~36 KiB por posicao de RAM (pinned; deixa >= 5 GiB disponiveis). A conversa guardada
+  # se perde quando o engine descarrega, por isso sem idle_unload_s (01/12; era 1800, antes 600). Backups: build/maya-ik2.prev-cd2e7ff0,
+  # maya-inkling-2-mini.json.bak-20261128-park e config.yaml.bak-20261128-park.
+  # IK2_PARK_DISK (28/11): quando a RAM fixada nao da para as duas (somadas > ~150K), a mais antiga (o agente
+  # principal) vai para um arquivo em ~/.cache/maya-ik2-park (O_DIRECT, sem page cache; apagado ao criar, o
+  # sistema libera quando o engine termina) e fica la: principal e subagente com 120K cada. Medido com 112K + 110K
+  # alternando: volta em ~3,4 s (subagente, RAM) / ~6 s (principal, disco) contra ~180 s frio, respostas
+  # identicas; NVMe: ~36 KiB por posicao uma vez (3,8 GiB a 112K), depois ~20 MiB por troca. Backups:
+  # build/maya-ik2.prev-8bde6ee2, maya-inkling-2-mini.json.bak-20261128-disk, config.yaml.bak-20261128-disk.
+  # Hoje (30/11) o json roda KV fp8 e ctx 262144: 18 KiB por posicao, ~4 GiB por conversa a 225K.
+  # Park por sessao (01/12): dois agentes principais do opencode revezando + ate 2 subagentes. O scheduler
+  # repassa x-opencode-session-id / x-opencode-parent-session-id (SESSION_HEADERS), o serve/server.py manda
+  # GEN conv=/sub= e o binario build-park/maya-ik2 (patch em src/ik2/ik2_main.cu, INFO park_conv=1):
+  #   - a conversa que a sessao abandonou (compactacao, ~a cada 1h45 de 225K para 53K) e largada sem copia:
+  #     antes ia para a RAM e depois para o disco (~4 GB gravados a toa por compactacao);
+  #   - subagente so na RAM fixada, nunca no disco, e o primeiro a sair;
+  #   - principal na RAM enquanto couber; no disco so quando falta, e depois so as linhas novas.
+  # IK2_PARK_N=4 no json; sem IK2_PARK_KEEP (gravaria tudo a cada parada). Backups *.bak-parksess-20261201
+  # (config.yaml, scheduler.py, maya-inkling-2-mini.json) e ~/strata/backups/*20261201*.
+  # O serve/server.py do maya abre a porta so depois de carregar o engine, entao /health basta como ready_path.
+  "Inkling-2-Mini (UD-Q4_K_XL)":
+    tier: worker
+    served_name: inkling-2-mini
+    max_inflight: 1               # o engine tem 1 slot (sem --parallel no config); a fila e do agendador
+    port: 18111
+    ready_path: /health
+    ready_timeout_s: 900
+    stop_timeout_s: 120
+    idle_unload_s: null           # nunca descarrega por ociosidade (01/12): o cache e as conversas do park ficam
+    dup_guard: false              # DESLIGADO 01/12 18:5x: o par (N,N-1) e a compactacao em segundo plano do opencode; a resposta vazia do guarda provocou um 3o pedido (compaction.background=false no opencode.json resolve na origem)
+    ram_guard: true
+    prefetch: false               # o engine le o GGUF e mantem o page cache; pre-ler gastaria RAM
+    prewarm: false
+    cwd: /home/user/strata/wt/maya-project
+    cmd:
+      - /home/user/strata/wt/maya-project/.venv/bin/python
+      - serve/server.py
+      - --engine
+      - maya
+      - --config
+      - /home/user/strata/wt/maya-project/maya-inkling-2-mini.json
+      - --host
+      - 127.0.0.1
+      - --port
+      - "{port}"
+      # o omp sempre manda max_tokens (65536): encurta a resposta ao contexto em vez de 400
+      - --fit-max-tokens
+
+  # Q2_K_XL: opcao de velocidade para testar qualidade (262K, KV int8). Mesmo pack
+  # de 15 GB; ~2.841 tok/s prefill e 61 tok/s decode a 235K (04/12, 1500 MHz).
+  # 05/12: 2 sessoes simultaneas + MTP (engine do worktree wt/strata-qwen4-opt, branch qwen4-opt;
+  # config qwen4-q2-262k-int8-x2.json): 2 slots de 262K com KV em RAM pinada (--kv-resident 32768),
+  # --resident-experts, drafter MTP nos grupos em pipeline (STRATA_PIPED_MTP=1), leitura concorrente
+  # (STRATA_PIPED_CONCURRENT=1), split 21. Medido a 1500 MHz, temperatura 1.0: 1 sessao 74,5 -> ~89 tok/s;
+  # 2 sessoes juntas ~70 tok/s cada (antes: a 2a esperava na fila); 180K 62 -> 72 tok/s.
+  # A entrada "... serial" (1 slot, sem MTP, config ate 04/12) saiu em 06/12: tinha o mesmo served_name e roubava o
+  # alias; esta no config.yaml.bak-2026-12-06-with-serial. Notas: engine/qwen4/NOTES.md.
+  # 06/12: engine e config do worktree wt/strata-qwen4-perf (branch qwen4-perf, mudancas SEM commit; binario congelado em
+  # build-prod/strata; config qwen4-q2-262k-int8-x2-perf.json: kernels de decode novos, drafter mtp/rt-slim, split 22,
+  # lookup nos grupos). Medido a 1500 MHz: 2 sessoes 107 tok/s cada (210 agregado, antes 147), 1 sessao 119; agente
+  # reescrevendo arquivo 140 cada (279); 180-231K 88 tok/s (antes 68). Voltar: config.yaml.bak-2026-12-06-qwen4-perf.
+  # 12/12: CONVERSAS NO SSD nos 3 Qwen4. Engine FRITTATA + cache de conversa no SSD (worktree wt/frittata-delta, binario congelado
+  # em build-prod/strata, configs qwen4-*-kv.json). Uma conversa que sai da GPU vai para
+  # ~/.local/state/orquestrator/conversations/<modelo>/ (ate 32 GiB por modelo, arquivos 0600, sem criptografia) e volta em
+  # poucos segundos, mesmo depois da descarga ociosa, da troca de modelo ou de um restart. Para esquecer tudo: apague a
+  # pasta com o modelo descarregado. Mudar a config do modelo (split, KV, contexto) invalida os arquivos dele: por isso o
+  # --layer-split e fixo. Mais tarde no mesmo dia: gravacao INCREMENTAL (so o que mudou desde a ultima gravacao) e descarte
+  # da conversa do subagente que terminou (POST /sessions/end, plugin subagent-serial do opencode).
+  # Rollback: cwd e config em wt/frittata-kv (mesmos nomes; apaga as conversas gravadas pelo engine novo, o prompt e relido).
+  # Sem conversas no SSD: cwd e config de antes (wt/strata-qwen4-perf/qwen4-*-perf.json,
+  # wt/frittata/qwen4-q4-262k-int8-1slot-frittata.json), que seguem intactos.
+  "Qwen4-35B-A3B (UD-Q2_K_XL 262K int8)":
+    tier: worker
+    served_name: qwen4-35b-a3b-q2-262k
+    max_inflight: 2
+    port: 18116
+    ready_path: /health
+    ready_timeout_s: 900
+    stop_timeout_s: 120
+    idle_unload_s: 600
+    ram_guard: true
+    prefetch: false
+    prewarm: false
+    cwd: /home/user/strata/wt/frittata-delta
+    cmd:
+      - /usr/bin/python3
+      - terminal/serve/server.py
+      - --engine
+      - strata
+      - --config
+      - /home/user/strata/wt/frittata-delta/qwen4-q2-262k-int8-x2-kv.json
+      - --host
+      - 127.0.0.1
+      - --port
+      - "{port}"
+      - --no-api-key
+      - --fit-max-tokens
+
+  # Cyber Q4_K_M (sergiogmn/Qwen4-35B-A3B-Cyber-GGUF): edicao cirurgica de 84 tensores
+  # (eixos de recusa, L8-35) sobre o Qwen4 base. Tier Q4_K_M: experts Q4_K, densos Q8_0/BF16,
+  # PLE IQ4_NL (byte-identico ao shard 2 oficial - reaproveitado). Sem blk.40, entao o MTP
+  # vem do drafter Q8_0 rt-slim do Q2. Trunk de ~21,4 GB; 1 slot a 262K com a receita perf
+  # (MTP, --kv-resident 32768, env do Q2; split 21 fixo desde 12/12, antes auto). Medido 11/12: 60,2 tok/s
+  # com o perfil Q4 antigo -> 82-86 tok/s com esta receita (curto, temp 1.0). Perfil de
+  # experts neutro reaproveitado. Artefatos: models/Qwen4-35B-A3B-Cyber-GGUF/.
+  "Qwen4-35B-A3B-Cyber (Q4_K_M 262K int8)":
+    tier: worker
+    served_name: qwen4-35b-a3b-cyber-q4-262k
+    max_inflight: 1
+    port: 18120
+    ready_path: /health
+    ready_timeout_s: 900
+    stop_timeout_s: 120
+    idle_unload_s: 600
+    ram_guard: true
+    prefetch: false
+    prewarm: false
+    cwd: /home/user/strata/wt/frittata-delta
+    cmd:
+      - /usr/bin/python3
+      - terminal/serve/server.py
+      - --engine
+      - strata
+      - --config
+      - /home/user/strata/wt/frittata-delta/qwen4-cyber-q4-262k-int8-1s-kv.json
+      - --host
+      - 127.0.0.1
+      - --port
+      - "{port}"
+      - --no-api-key
+      - --fit-max-tokens
+
+  # Q4_K_XL oficial (unsloth), de volta em 12/12 (saiu em 11/12): trunk40 + pack de 04/12, no engine FRITTATA com as
+  # conversas no SSD (config wt/frittata-delta/qwen4-q4-262k-int8-1s-kv.json: DFlash2 --spec 8 --draft-conf 0.5, split 20 fixo,
+  # ~9,2 GiB de experts na RAM). Numeros: manifest/bench.yaml.
+  "Qwen4-35B-A3B (UD-Q4_K_XL 262K int8)":
+    tier: worker
+    served_name: qwen4-35b-a3b-q4-262k
+    max_inflight: 1
+    port: 18115
+    ready_path: /health
+    ready_timeout_s: 900
+    stop_timeout_s: 120
+    idle_unload_s: 600
+    ram_guard: true
+    prefetch: false
+    prewarm: false
+    cwd: /home/user/strata/wt/frittata-delta
+    cmd:
+      - /usr/bin/python3
+      - terminal/serve/server.py
+      - --engine
+      - strata
+      - --config
+      - /home/user/strata/wt/frittata-delta/qwen4-q4-262k-int8-1s-kv.json
+      - --host
+      - 127.0.0.1
+      - --port
+      - "{port}"
+      - --no-api-key
+      - --fit-max-tokens
+
+  # Swift (ukisai/Swift-Qwen4-35B-A3B-GGUF, Q4_K_XL, revisao 660ec6cb): pos-treino do Qwen4 que gasta menos tokens
+  # pensando. Mesmo tokenizer e chat template do oficial; formatos identicos, tensor a tensor, aos do UD-Q4_K_XL; PLE =
+  # shard 2 oficial (mesmo sha256). Receita do Q4_K_XL (FRITTATA, DFlash2 --spec 8 treinado no modelo base, split 20,
+  # conversas no SSD). O card diz que foi treinado e medido em xhigh: o padrao esta no opencode.json
+  # (options.reasoningEffort), porque o JSON de engine so aceita none/low/medium/high. Numeros: manifest/bench.yaml.
+  # Substituiu o Q4_K_M em 13/12.
+  "Swift-Qwen4-35B-A3B (Q4_K_XL 262K int8)":
+    tier: worker
+    served_name: swift-qwen4-35b-a3b-q4xl-262k
+    max_inflight: 1
+    port: 18122
+    ready_path: /health
+    ready_timeout_s: 900
+    stop_timeout_s: 120
+    idle_unload_s: 600
+    ram_guard: true
+    prefetch: false
+    prewarm: false
+    cwd: /home/user/strata/wt/frittata-delta
+    cmd:
+      - /usr/bin/python3
+      - terminal/serve/server.py
+      - --engine
+      - strata
+      - --config
+      - /home/user/strata/wt/frittata-delta/qwen4-swift-q4xl-262k-int8-1s-kv.json
+      - --host
+      - 127.0.0.1
+      - --port
+      - "{port}"
+      - --no-api-key
+      - --fit-max-tokens
+
+  # NemoChonk-Nano-95B-A7B-Preview (peasantsmith/NemoChonk-Nano-95B-A7B-Preview-Maya-GGUF, Maya-S IQ2_M, 38,6 GB):
+  # Mistral 5 Nano 95B-A7B Preview (40 blocos, 512 experts top-10, vocabulario 262K). Engine maya-nemochonk-tp
+  # (worktree wt/maya-nemochonk-tp, branch nemochonk-tp, commit 6bcb275d; binario congelado em build-prod, config
+  # maya-nemochonk-maya-s.json): TP hibrido nas 2x 3060, dense/mixer/shared expert/vocab em TP, 6160 experts em
+  # VRAM e 8176 experts em CPU (lane AVX2 de 14 threads, cache RAM-hot de 11 GiB pelo perfil smallT). KV q8 streaming
+  # de 32K, ctx 400000, 1 slot, drafting lookup, visao Pixtral do proprio engine sob demanda na GPU 0 (0 MiB residente).
+  # Medido a 1500 MHz: 92,8-93,0 tok/s em regime (688-690 ms, prompt 1K, 64 tokens); primeiro candidato a frio
+  # 69,2-69,7 tok/s (918-925 ms). Numeros: manifest/bench.yaml / bench/2026-12-23-nemochonk.md.
+  # Desde 25/12 o exe e wt/maya-nemochonk-slots/build-prod (branch nemochonk-slots, 5338d376): corrige uma trava do pool
+  # de threads e guarda 3 conversas alem da ativa (MAYA_NC_SLOT_KEEP: 1536 MiB de RAM, o resto em ate 16 GiB no SSD,
+  # ~/.cache/maya-nemochonk-slots), para principal e subagente alternarem sem reler o prompt. As conversas guardadas se
+  # perdem quando o engine descarrega (idle_unload_s). Watchdog do engine em 300 s. bench/2026-12-25-nemochonk-slots.md.
+  "NemoChonk-Nano-95B-A7B-Preview (Maya-S-IQ2_M)":
+    tier: worker
+    served_name: nemochonk-nano-95b-a7b-maya-s-iq2-m
+    max_inflight: 1
+    port: 18123
+    ready_path: /health
+    ready_timeout_s: 900
+    stop_timeout_s: 120
+    idle_unload_s: 600
+    ram_guard: true
+    prefetch: false
+    prewarm: false
+    cwd: /home/user/strata/wt/maya-nemochonk-tp
+    cmd:
+      - /home/user/strata/wt/maya-nemochonk-tp/.venv/bin/python
+      - serve/server.py
+      - --engine
+      - maya
+      - --config
+      - /home/user/strata/wt/maya-nemochonk-tp/maya-nemochonk-maya-s.json
+      - --host
+      - 127.0.0.1
+      - --port
+      - "{port}"
+      - --fit-max-tokens
+
+
+# Consultores externos (herdr/harness interativo). O `enabled` abaixo e apenas o estado
+# inicial: ele e semeado em `consultants_state` (SQLite) na primeira execucao; depois vale
+# o que o dashboard e `bin/orq planners|reviewers enable|disable` gravaram.
+# Opus nasce desligado (consome cota da assinatura). O planner local nasce ligado e e o
+# modelo planner local do agendador; desligar faz o agendador responder 503 a ele.
+consultants:
+  chain: [opus, deepseek, local]     # cadeia do `consultant: auto` (pula desligados)
+  timeout_s: 2400                    # 40 min por consulta
+  keep_open_s: 600                   # aba fica aberta para follow-up
+  herdr_session: orq
+  planners:
+    opus:
+      harness: claude
+      model: claude-opus-5-5
+      effort: max
+      enabled: false
+    deepseek:
+      harness: opencode
+      model: opencode-go/deepseek-v4.1-flash#max
+      steps: 12
+      enabled: true
+    local:
+      harness: local
+      model: "Inkling-2-Mini (UD-Q4_K_XL)"
+      enabled: true
+  reviewers:
+    deepseek:
+      harness: opencode
+      model: opencode-go/deepseek-v4.1-flash#max
+      steps: 8
+      enabled: true
+
+# Tools do chat (backend da ponte/UI): leitura/escrita no workspace, fetch publico,
+# execucao de scripts com aprovacao, PDF e imagens. O workspace padrao e ~/strata;
+# libere apenas o host local do Research Hub para fetch privado.
+chat_tools:
+  workspace: /home/user/strata
+  vision_models:                 # modelos locais com visao (o resto recusa imagem)
+    - "Inkling-2-Mini (UD-Q4_K_XL)"
+    # Qwen4: strata-vision na CPU, residente (~0,9 GB de RAM, 0 de VRAM; JSON de engine, secao "vision")
+    - "Qwen4-35B-A3B (UD-Q2_K_XL 262K int8)"
+    - "Qwen4-35B-A3B-Cyber (Q4_K_M 262K int8)"
+    - "Qwen4-35B-A3B (UD-Q4_K_XL 262K int8)"
+    - "Swift-Qwen4-35B-A3B (Q4_K_XL 262K int8)"
+    - "NemoChonk-Nano-95B-A7B-Preview (Maya-S-IQ2_M)"   # torre Pixtral no proprio maya-nemochonk (sob demanda na GPU 0)
+  allow_private_hosts:
+    - "127.0.0.1:8787"
+  upload_max_bytes: 20971520
+
+# Voz local na porta 8998 (um backend por vez, exclusivo com o LLM). O
+# scheduler escolhe o backend padrao e aceita `backend=...` em
+# POST /admin/personaplex/start (alias /admin/voice/start). Pedido de texto
+# para o backend ativo e carrega o LLM; start para o LLM ocioso e sobe a voz.
+# Backends:
+#   personaplex  full-duplex PersonaPlex/Moshi (GPU 1, English-only, sem tools)
+#   turnbased    Voxtral-24B Q4 + Kokoro (HTTP turn-based, pt-BR, tools, 2 GPUs)
+#   nemotron     placeholder do Nemotron VoiceChat 11B GGUF (script ainda nao instalado)
+personaplex:
+  enabled: true
+  host: 127.0.0.1
+  port: 8998
+  default_backend: personaplex
+  backends:
+    personaplex:
+      label: PersonaPlex 7B 4-bit
+      enabled: true
+      script: tools/personaplex-run.sh
+      health_path: /
+      pid_file: ~/.local/state/orquestrator/personaplex.pid
+      start_timeout_s: 260
+      stop_timeout_s: 120
+      mode: full-duplex
+      protocol: websocket-moshi
+      language: en
+      tools: false
+    turnbased:
+      label: Voxtral-Small-24B + Kokoro-82M
+      enabled: true
+      script: tools/voice-lab/voice-run.sh
+      health_path: /health
+      pid_file: ~/.local/state/orquestrator/voice.pid
+      start_timeout_s: 300
+      stop_timeout_s: 120
+      mode: turn-based
+      protocol: http-wav
+      language: pt
+      tools: true
+      note: "2 GPUs (0,1), -ngl 99 -sm layer -ts 0.45,0.55; Kokoro na GPU 1"
+    nemotron:
+      label: Nemotron VoiceChat 11B (full-duplex, EN)
+      enabled: true
+      script: tools/nemotron-run.sh
+      health_path: /health
+      pid_file: ~/.local/state/orquestrator/nemotron.pid
+      start_timeout_s: 300
+      stop_timeout_s: 120
+      mode: full-duplex
+      protocol: http-wav-ptt
+      language: en
+      tools: true
+      note: "PTT WAV; English-only; ~7,8 GB GPU0; 7-15 s/turno na RTX 3060"
+

@@ -1,0 +1,231 @@
+# Arquivos dos 6 modelos: de onde vêm, onde ficam e como se derivam. Levantado em 11/12/2026; NemoChonk em 23/12/2026.
+# sha256 dos downloads = hash LFS do Hugging Face na revisão fixada (conferido pela API; bate com o que estava gravado
+# no PC: PROVENANCE.md, SHA256SUMS, NOTES.md, docs/INKLING2.md do maya).
+# kind: download (baixar e conferir) | derived (receita em scripts/derive-artifacts.sh) | small (vem de artifacts/small)
+#       | backup (a receita pode não dar os mesmos bytes)
+
+downloads:
+  # --- Inkling-2-Mini (UD-Q4_K_XL) ---
+  - repo: unsloth/Inkling-2-Mini-GGUF
+    revision: 8078d149286eec7193795413b9e0643da6d11fa1
+    file: Old_Support/Inkling-2-Mini-UD-Q4_K_XL.gguf_file      # o UD-Q4_K_XL antigo; o do main mudou (e64276…)
+    size: 17629759456
+    sha256: e62d463c135ffe283df8d94b279a96ca145ac128b52ce854478613045bf4de15
+    dest: /home/user/strata/wt/maya-project/models/Inkling-2-Mini/Inkling-2-Mini-UD-Q4_K_XL.gguf
+    also_at: /home/user/strata/models/Inkling-2-Mini-GGUF/Inkling-2-Mini-UD-Q4_K_XL.gguf   # hardlink
+  - repo: unsloth/Inkling-2-Mini-GGUF
+    revision: 8078d149286eec7193795413b9e0643da6d11fa1
+    file: Old_Support/mmproj-BF16.gguf_file                     # = peasantsmith/Inkling-2-Mini-Maya-GGUF vision/
+    size: 641805760
+    sha256: 2c165c78790e78a3f45a2d1e9e931083e52ee69d45ff2a0dc9c281fdf1a666e7
+    dest: /home/user/strata/wt/maya-project/models/Inkling-2-Mini/mmproj-BF16.gguf
+    also_at: /home/user/strata/models/Inkling-2-Mini-GGUF/mmproj-BF16.gguf                  # hardlink
+  - repo: unsloth/Inkling-2-Mini-GGUF
+    revision: 8078d149286eec7193795413b9e0643da6d11fa1
+    file: Old_Support/dspark-Inkling-2-Mini-Q8_0.gguf_file      # = peasantsmith/Inkling-2-Mini-Maya-GGUF drafter/
+    size: 402278560
+    sha256: 2ec78510da837e8fc3be54a14757a0c5fbd2d8d9e85a0d92853fafdf674f3773
+    dest: /home/user/strata/wt/maya-project/models/Inkling-2-Mini/dspark-Inkling-2-Mini-Q8_0.gguf
+
+  - repo: peasantsmith/Inkling-2-Mini-Maya-GGUF
+    revision: 0943d7b43631a60fe5a6e6024155dfc545fc3730
+    file: refusal-directions/Inkling-2-Mini-refusal-direction.gguf
+    size: 9760
+    sha256: 0b953fc37e8490a95b2af9e11ff11ad5b33f8a873c3a49f328f19ebe047b129f
+    dest: /home/user/strata/wt/Maya-data/models/refusal-directions/Inkling-2-Mini-refusal-direction.gguf
+    note: carregado mas desligado por padrão (--ablate-default off)
+
+  # --- Qwen4-35B-A3B oficial (Q2_K_XL; o shard 2 = PLE IQ4_NL serve aos 3 Qwen4) ---
+  - repo: unsloth/Qwen4-35B-A3B-GGUF
+    revision: 85a51187d937d87d799be9a10fa30732ee31432c
+    file: UD-Q2_K_XL/Qwen4-35B-A3B-UD-Q2_K_XL-00001-of-00002.gguf
+    size: 16161538144
+    sha256: 3f2281d1735242bfc7d44d28f151e54a3b3d963c2796b320a2621eca7ef0f75a
+    dest: /home/user/strata/models/Qwen4-35B-A3B-GGUF/UD-Q2_K_XL/Qwen4-35B-A3B-UD-Q2_K_XL-00001-of-00002.gguf
+    note: só serve para gerar o trunk40; pode ser apagado depois (hoje está no disco)
+  - repo: unsloth/Qwen4-35B-A3B-GGUF
+    revision: 85a51187d937d87d799be9a10fa30732ee31432c
+    file: UD-Q2_K_XL/Qwen4-35B-A3B-UD-Q2_K_XL-00002-of-00002.gguf
+    size: 11520258240
+    sha256: 419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4
+    dest: /home/user/strata/models/Qwen4-35B-A3B-GGUF/UD-Q2_K_XL/Qwen4-35B-A3B-UD-Q2_K_XL-00002-of-00002.gguf
+    note: PLE usado em runtime pelo Q2 e pelo Cyber (--ple-gguf)
+  - repo: unsloth/Qwen4-35B-A3B-GGUF
+    revision: 85a51187d937d87d799be9a10fa30732ee31432c
+    file: MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf
+    size: 2006805984
+    sha256: 397b01d27efe1fc0f3f53bafb33f9d4f065cb1c22d7e4b5d042823e03b571f89
+    dest: /home/user/strata/models/Qwen4-35B-A3B-GGUF/MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf
+    note: fonte do drafter mtp/rt e mtp/rt-slim
+
+  # --- Qwen4-35B-A3B oficial UD-Q4_K_XL (de volta em 12/12/2026) ---
+  - repo: unsloth/Qwen4-35B-A3B-GGUF
+    revision: 85a51187d937d87d799be9a10fa30732ee31432c
+    file: UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf
+    size: 24719106144
+    sha256: c70ce391c1a6bb464837e52c5c5648292cb48b7ab38fb01b2238ed0676b97cb8
+    dest: /home/user/strata/models/Qwen4-35B-A3B-GGUF/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf
+    note: só serve para gerar o trunk40-q4; pode ser apagado depois (hoje está no disco)
+  - repo: unsloth/Qwen4-35B-A3B-GGUF
+    revision: 85a51187d937d87d799be9a10fa30732ee31432c
+    file: UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf
+    size: 11520258240
+    sha256: 419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4
+    dest: /home/user/strata/models/Qwen4-35B-A3B-GGUF/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf
+    note: PLE lido em runtime pelo Q4 (--ple-gguf); mesmo sha256 do shard 2 do Q2
+
+  - repo: unsloth/Qwen4-35B-A3B-GGUF
+    revision: 85a51187d937d87d799be9a10fa30732ee31432c
+    file: mmproj-F16.gguf
+    size: 899283200
+    sha256: 3805de49141d2695d7d399ec67766b9f9d9b5f7b00050c1f3e78b3793be77ac6
+    dest: /home/user/strata/models/Qwen4-35B-A3B-GGUF/mmproj-F16.gguf
+    note: visão do Q2 e do Q4_K_XL (strata-vision na CPU)
+
+  # --- Qwen4-35B-A3B-Cyber (Q4_K_M) ---
+  - repo: sergiogmn/Qwen4-35B-A3B-Cyber-GGUF
+    revision: a9f200d7d361c32648c305201b919bf5f826dd95
+    file: Qwen4-35B-A3B-Cyber-Q4_K_M.gguf
+    size: 32891809632
+    sha256: ec9f7bb8f191c4e89771199f17a8f32d0472d8fcd2707f4c9daffeab073e6d4a
+    dest: /home/user/strata/models/Qwen4-35B-A3B-Cyber-GGUF/src/Qwen4-35B-A3B-Cyber-Q4_K_M.gguf
+    note: só para gerar o trunk40; foi apagado depois da conversão (o PLE dele é igual ao shard 2 oficial)
+  - repo: sergiogmn/Qwen4-35B-A3B-Cyber-GGUF
+    revision: a9f200d7d361c32648c305201b919bf5f826dd95
+    file: mmproj-Qwen4-35B-A3B-BF16.gguf
+    size: 902822592
+    sha256: b571c7c244a288c4945979e431fc798d0115151e8c5092a7df040706e0b77cfc
+    dest: /home/user/strata/models/Qwen4-35B-A3B-Cyber-GGUF/mmproj-Qwen4-35B-A3B-BF16.gguf
+    note: visão do Cyber (strata-vision na CPU), o mmproj do próprio repo
+
+  # --- Swift-Qwen4-35B-A3B (Q4_K_XL), pós-treino da UkisAI sobre o Qwen4 (13/12/2026) ---
+  # O shard 2 (PLE IQ4_NL) tem o mesmo sha256 do oficial: não é baixado, o engine usa o do Q4_K_XL oficial.
+  - repo: ukisai/Swift-Qwen4-35B-A3B-GGUF
+    revision: 660ec6cb76afef682697c24d03c331ee2d9c0d05
+    file: mmproj-BF16.gguf
+    size: 902822016
+    sha256: 1cc9c43b7d4eaa61d72849cd96ea6c9d3728ddaf4b021ef5cb5a0afe010e013c
+    dest: /home/user/strata/models/Swift-Qwen4-35B-A3B-GGUF/mmproj-BF16.gguf
+    note: visão do Swift (strata-vision na CPU), o mmproj do próprio repo
+
+  - repo: ukisai/Swift-Qwen4-35B-A3B-GGUF
+    revision: 660ec6cb76afef682697c24d03c331ee2d9c0d05
+    file: Q4_K_XL/Swift-Qwen4-35B-A3B-Q4_K_XL-00001-of-00002.gguf
+    size: 24719106016
+    sha256: c0b1a1570b8bb9bc44d91f6b7782e509ca9dedd73da0858c1530a78b507df712
+    dest: /home/user/strata/models/Swift-Qwen4-35B-A3B-GGUF/src/Swift-Qwen4-35B-A3B-Q4_K_XL-00001-of-00002.gguf
+    note: só para gerar o trunk40; foi apagado depois da conversão (13/12)
+
+  # --- NemoChonk-Nano-95B-A7B-Preview (Maya-S IQ2_M), Mistral 5 Nano 95B-A7B Preview (20/12/2026) ---
+  - repo: peasantsmith/NemoChonk-Nano-95B-A7B-Preview-Maya-GGUF
+    revision: 111ec930bd54a3c1aaef1352d04a0507b722189d
+    file: Maya-S/NemoChonk-Nano-95B-A7B-Preview-Maya-S-IQ2_M.gguf
+    size: 38628042176
+    sha256: 72fc45471a23d6ff9d7304a3f76f75dcf0daf467035b008d39fb2adc474fdd86
+    dest: /home/user/strata/models/NemoChonk-Nano-95B-A7B-Preview-Maya-S-IQ2_M.gguf
+    note: GGUF lido no lugar pelo maya-nemochonk (--model); o perfil de experts vai no engine (in_engine_git)
+  - repo: peasantsmith/NemoChonk-Nano-95B-A7B-Preview-Maya-GGUF
+    revision: f8440a01dc6b9e546ccb53e55a2a86999c087141
+    file: vision/mmproj-NemoChonk-Nano-95B-A7B-Preview-BF16.gguf
+    size: 3339266208
+    sha256: 6086fe4e1ac8693e1dcd1f702e3d61e35cddf2646f240ca47c24044270642f98
+    dest: /home/user/strata/models/mmproj-NemoChonk-Nano-95B-A7B-Preview-BF16.gguf
+    note: visão do NemoChonk (torre Pixtral no próprio engine, sob demanda na GPU 0, 0 MiB residente); mesmo sha256 em 111ec930
+
+  # --- drafter DFlash2 do Qwen4 Q4_K_XL (12/12/2026) ---
+  - repo: RadixArk/Qwen4-35B-A3B-Dflash2
+    revision: 162f0a55c9d0649a91eaf7d4514df15f6c5c95c8
+    file: model.safetensors
+    size: 790326352
+    sha256: 50dd263ecee4e8e8ec26c1a7c3d3b9630450305483c35cad2f4b60cb7ad3dc9d
+    dest: /home/user/strata/models/Qwen4-35B-A3B-Dflash2/model.safetensors
+  - repo: RadixArk/Qwen4-35B-A3B-Dflash2
+    revision: 162f0a55c9d0649a91eaf7d4514df15f6c5c95c8
+    file: config.json
+    size: 2072
+    sha256: 62812584d0cb5a1824a8141d7996cd546a97df952fe785a8e6e0c07e96a0801f
+    dest: /home/user/strata/models/Qwen4-35B-A3B-Dflash2/config.json
+
+derived:
+  # Receitas em scripts/derive-artifacts.sh. Ferramentas: wt/strata-qwen4-perf/terminal/tools (qwen4-perf @746b049e6)
+  # e wt/maya-project/tools (local/ik2-measure @f88189e6).
+  - path: /home/user/strata/wt/maya-project/models/Inkling-2-Mini/maya-ik2/tokenizer
+    from: Inkling-2-Mini-UD-Q4_K_XL.gguf
+    recipe: tools/strata_tokenizer.py --gguf … --out models/Inkling-2-Mini/maya-ik2 --chat-template tools/ik2/chat_template.jinja
+    verified: 11/12/2026, regenerado idêntico (diff -r vazio)
+  - path: /home/user/strata/wt/maya-project/models/Inkling-2-Mini/ik2-nvfp4-20-23.gguf
+    kind: backup
+    size: 2293240928
+    sha256: e5c8d17118334d6f1596a1c1a0b46dc1c166f7df322919f36f2381cc8d43a015
+    recipe: tools/ik2_nvfp4_overlay.py Inkling-2-Mini-UD-Q4_K_XL.gguf ik2-nvfp4-20-23.gguf --layers 20,21,22,23 --search 2
+    note: "receita provável (os defaults da ferramenta); os parâmetros usados em 28/11 não ficaram registrados. Gere,
+           confira o sha256 e, se não bater, use o backup."
+  - path: /home/user/strata/models/Qwen4-35B-A3B-GGUF/qwen4-35b-a3b-trunk40-q2.gguf
+    size: 15674752128
+    recipe: qwen4_split_gguf.py --gguf UD-Q2_K_XL/…-00001-of-00002.gguf --out qwen4-35b-a3b-trunk40-q2.gguf
+  - path: /home/user/strata/models/Qwen4-35B-A3B-GGUF/pack-trunk40-q2
+    recipe: iq_pack.py --gguf qwen4-35b-a3b-trunk40-q2.gguf --out pack-trunk40-q2 --compat-bf16
+  - path: /home/user/strata/models/Qwen4-35B-A3B-GGUF/qwen4-35b-a3b-trunk40-q4.gguf
+    size: 24125226112
+    recipe: qwen4_split_gguf.py --gguf UD-Q4_K_XL/…-00001-of-00002.gguf --out qwen4-35b-a3b-trunk40-q4.gguf
+  - path: /home/user/strata/models/Qwen4-35B-A3B-GGUF/pack-trunk40-q4
+    recipe: iq_pack.py --gguf qwen4-35b-a3b-trunk40-q4.gguf --out pack-trunk40-q4 --compat-bf16
+  - path: /home/user/strata/models/Qwen4-35B-A3B-GGUF/mtp/rt
+    recipe: mtp_qwen4_rt.py --gguf MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf --out mtp/rt
+    sha256: {dense.bin: eb8cd753a595a9bc74cf90d887b61cc685a12b312fc3691d8d93877752e78b60,
+             experts.bin: 1a5c664e05796ecb46cf2dccf53f0c8b7725862798f740b88df5fae4ee9b067b}
+  - path: /home/user/strata/models/Qwen4-35B-A3B-GGUF/mtp/rt-slim
+    recipe: "rt sem token_embd/output: dense.bin = primeiros 67713024 bytes de rt/dense.bin; dense.txt = rt/dense.txt
+             sem as linhas token_embd.weight e output.weight; experts.txt copiado; experts.bin -> ../rt/experts.bin"
+    sha256: {dense.bin: f492eb8e3f67cb365caeb6f0bb4129568a7026f673958bdb7d7fce11bd701298}
+    verified: 11/12/2026, prefixo e dense.txt conferidos contra rt
+  - path: /home/user/strata/models/Qwen4-35B-A3B-Cyber-GGUF/qwen4-35b-a3b-cyber-q4-k-m-trunk40.gguf
+    size: 21371559776
+    sha256: 719ff302379b74270348af16ea90fa908509757d66b516022f2bd66fbb6d2367
+    recipe: qwen4_split_gguf.py --gguf src/Qwen4-35B-A3B-Cyber-Q4_K_M.gguf --out qwen4-35b-a3b-cyber-q4-k-m-trunk40.gguf
+  - path: /home/user/strata/models/Qwen4-35B-A3B-Cyber-GGUF/pack-cyber-q4-k-m
+    recipe: "iq_pack.py --gguf qwen4-35b-a3b-cyber-q4-k-m-trunk40.gguf --out pack-cyber-q4-k-m --compat-bf16; depois
+             copiar tokenizer/chat_template.jinja do pack-trunk40-q2 (o template do GGUF do Cyber lê a variável `effort`,
+             que o server do Strata não passa; os packs ficam com o mesmo template, sha256 50383841…)"
+  - path: /home/user/strata/models/maya-nemochonk/tokenizer
+    from: NemoChonk-Nano-95B-A7B-Preview-Maya-S-IQ2_M.gguf
+    recipe: tools/nemochonk_extract_tokenizer.py <model.gguf> <out_dir> (worktree wt/maya-nemochonk-tp @6bcb275d)
+    sha256: {vocab.json: d672caf0307106d7679a72eeb3dc4b2ed97fbaacd773029725f8e8271a0ebf16,
+             merges.txt: 44af2089c26f43ba855ed2f8527422075707f63d0476416c096e82477c311526,
+             token_type.json: e2d67522315833e4d40242d4c92a1841060f6b658e1644baa7a51e37af78adca,
+             tokenizer.json: f316484fbeea168e1c33a6bdd339f421f32c2afc894258ce9bcba596792e45e3,
+             chat_template.jinja: 2ad40121a3faf537e7c3e74cce0317d1695849261b2669f344a0ca12941303a0}
+    verified: 23/12/2026, regenerado idêntico em /tmp (diff -r vazio; 262144 tokens, 452272 merges)
+
+  - path: /home/user/strata/models/Qwen4-35B-A3B-Dflash2/pack/qwen4-df2-q8.pack
+    size: 539374592
+    sha256: f168caf3e37613a2ac9c2e35fef6ff39ced9df0edd8aa6cdc226fc93a8e7420b
+    recipe: "dflash2_pack.py model.safetensors config.json pack/qwen4-df2-q8.pack (Q8_0, o padrão; ferramenta do
+             FRITTATA, terminal/tools); o .ok ao lado é o cache do sha256 que o server grava
+             na primeira carga (drafting.pack_ready)"
+    verified: 12/12/2026, regenerado idêntico (sha256 igual)
+
+  - path: /home/user/strata/models/Swift-Qwen4-35B-A3B-GGUF/swift-qwen4-35b-a3b-q4-k-xl-trunk40.gguf
+    recipe: qwen4_split_gguf.py --gguf src/Swift-Qwen4-35B-A3B-Q4_K_XL-00001-of-00002.gguf --out swift-qwen4-35b-a3b-q4-k-xl-trunk40.gguf
+  - path: /home/user/strata/models/Swift-Qwen4-35B-A3B-GGUF/pack-swift-q4-k-xl
+    recipe: iq_pack.py --gguf swift-qwen4-35b-a3b-q4-k-xl-trunk40.gguf --out pack-swift-q4-k-xl --compat-bf16
+
+small:   # em artifacts/small/, copiar para o destino
+  - {src: Qwen4-35B-A3B-GGUF/expert-profile-qwen4.bin,
+     dest: /home/user/strata/models/Qwen4-35B-A3B-GGUF/expert-profile-qwen4.bin,
+     sha256: 2d2b771dcf90d3a9d56b0ebb4180717eade94adbf4392308dfe90782040a292c}
+  - {src: Inkling-2-Mini/maya-ik2/sources.json,
+     dest: /home/user/strata/wt/maya-project/models/Inkling-2-Mini/maya-ik2/sources.json}
+
+in_engine_git:   # vêm com os patches, nada a fazer
+  - /home/user/strata/wt/maya-project/data/expert-profile-ik2mini.bin
+  - /home/user/strata/wt/maya-project/data/ik2-draft-vocab-32768.txt
+  - /home/user/strata/wt/strata-qwen4-perf/terminal/data/draft_vocab_enpt.bin
+  - /home/user/strata/wt/frittata-delta/terminal/data/draft_vocab_enpt.bin
+  - /home/user/strata/wt/maya-nemochonk-tp/data/nemochonk-smallT-profile.txt   # perfil smallT do NemoChonk (40x512)
+
+runtime_dirs:    # criados vazios; o engine escreve neles
+  - /home/user/.cache/maya-ik2-park          # IK2_PARK_DISK do Inkling
+  - /home/user/.cache/maya-nemochonk-slots   # MAYA_NC_SLOT_DISK do NemoChonk (e /home/user/.cache/maya-nemochonk-slots/keep.ncslots, só um cabeçalho)
+  - /home/user/.local/state/orquestrator/logs
+  - /home/user/.local/state/orquestrator/conversations   # conversas dos Qwen4 no SSD (0700; o engine cria uma pasta por modelo)

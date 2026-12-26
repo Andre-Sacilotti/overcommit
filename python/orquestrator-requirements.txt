@@ -1,0 +1,13 @@
+# Python do orquestrador (scheduler.py + orq/ + bridge/): /home/user/anaconda3/bin/python3 (Python 3.11.5).
+# Versões instaladas em 11/12/2026. Instalar: ~/anaconda3/bin/pip install -r orquestrator-requirements.txt
+fastapi==0.141.1
+starlette==1.7.0
+uvicorn==0.53.0
+pydantic==2.13.5
+httpx==0.28.1
+PyYAML==6.0.2
+psutil==5.9.6
+numpy==1.26.4
+pillow==11.2.1
+pymupdf==1.28.2   # chat tools (PDF)
+pypdf==6.16.2     # chat tools (PDF)

@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenDots · Voz (Voxtral + Kokoro)</title>
+<style>
+  :root { color-scheme: light; --bg:#f6f7f9; --card:#fff; --ink:#1d2433; --muted:#667085; --line:#d9dee8; --accent:#1f6feb; --ok:#12805c; --warn:#b54708; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 28px 20px 60px; }
+  h1 { font-size:20px; margin:0 0 4px; } .sub { color:var(--muted); margin:0 0 20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px; margin:14px 0; }
+  label { display:block; font-weight:600; font-size:13px; margin:10px 0 5px; }
+  textarea, input[type=text], select { width:100%; border:1px solid var(--line); border-radius:9px; padding:9px 10px; font:inherit; background:#fff; }
+  textarea { min-height:64px; resize:vertical; }
+  .row { display:flex; gap:12px; flex-wrap:wrap; align-items:end; }
+  .row > div { flex:1 1 220px; }
+  button { border:0; border-radius:10px; padding:10px 16px; font:inherit; font-weight:650; cursor:pointer; background:var(--accent); color:#fff; }
+  button.secondary { background:#e9edf5; color:var(--ink); }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  .status { font-size:13px; color:var(--muted); min-height:20px; margin-top:10px; }
+  .pill { display:inline-block; padding:3px 9px; border-radius:999px; font-size:12px; font-weight:650; }
+  .ok { background:#dcfae6; color:var(--ok); } .bad { background:#ffe4e0; color:#b42318; } .wait { background:#fff3cd; color:var(--warn); }
+  .turn { border-top:1px solid var(--line); padding-top:12px; margin-top:12px; }
+  .turn:first-child { border-top:0; margin-top:0; padding-top:0; }
+  .who { font-size:12px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+  .bubble { margin:4px 0 10px; padding:10px 12px; background:#f2f5fa; border-radius:10px; white-space:pre-wrap; }
+  audio { width:100%; margin-top:8px; }
+  pre { background:#0f172a; color:#dbeafe; padding:12px; border-radius:10px; overflow:auto; font-size:12px; }
+  .hint { color:var(--muted); font-size:12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Voz do Dot <span class="pill wait" id="health">…</span></h1>
+  <p class="sub">Turn-based local: Voxtral 24B (áudio → texto/tools) + Kokoro 82M (texto → fala). Fale em português.</p>
+
+  <div class="card">
+    <div class="row">
+      <div>
+        <label>Persona do Dot (text_prompt)</label>
+        <textarea id="system" placeholder="You are Scout, ... (o gateway responde em pt-BR)"></textarea>
+      </div>
+    </div>
+    <div class="row">
+      <div><label>Voz (voice_prompt)</label><select id="voice"><option value="NATF0.pt">NATF0.pt → pf_dora</option><option value="NATM0.pt">NATM0.pt → pm_alex</option><option value="VARM0.pt">VARM0.pt → pm_santa</option></select></div>
+      <div><label>Idioma</label><select id="lang"><option value="pt">Português</option><option value="en">English</option><option value="es">Español</option></select></div>
+    </div>
+    <label>Ferramentas (JSON OpenAI; opcional)</label>
+    <textarea id="tools" placeholder='[]'></textarea>
+    <div class="row" style="margin-top:14px">
+      <div><button id="rec">Gravar</button> <button class="secondary" id="sendfile">Enviar WAV</button><input id="file" type="file" accept="audio/wav,audio/x-wav,.wav" hidden></div>
+    </div>
+    <div class="status" id="status"></div>
+  </div>
+
+  <div class="card" id="turns"><p class="hint">Nenhum turno ainda. O áudio gravado é enviado como WAV 16 kHz mono para <code>/v1/voice/turn</code>.</p></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let recorder, chunks, stream, recording = false, startedAt = 0;
+
+// Prefill from the OpenDots phone button/proxy: /voice?dot=ID or
+// /voice/app/?text_prompt=...&voice_prompt=...
+const params = new URLSearchParams(location.search);
+function mapVoice(v) {
+  if (!v) return;
+  const u = String(v).toUpperCase();
+  if (u.includes('SANTA') || u.startsWith('VARM')) $('voice').value = 'VARM0.pt';
+  else if (u.startsWith('NATM') || u.startsWith('VARM') || /^[A-Z]{3}M/.test(u)) $('voice').value = 'NATM0.pt';
+  else $('voice').value = 'NATF0.pt';
+}
+if (params.get('text_prompt')) $('system').value = params.get('text_prompt');
+if (params.get('voice_prompt')) mapVoice(params.get('voice_prompt'));
+if (params.get('dot')) {
+  fetch('/api/voice/status?dot=' + encodeURIComponent(params.get('dot')))
+    .then(r => r.ok ? r.json() : null)
+    .then(d => {
+      if (!d || !d.prompt) return;
+      if (!$('system').value && d.prompt.textPrompt) $('system').value = d.prompt.textPrompt;
+      if (d.prompt.voicePrompt) mapVoice(d.prompt.voicePrompt);
+    }).catch(() => {});
+}
+
+async function refreshHealth() {
+  try {
+    const r = await fetch('/health'); const d = await r.json();
+    const ok = r.ok;
+    $('health').textContent = ok ? 'online' : 'degradado';
+    $('health').className = 'pill ' + (ok ? 'ok' : 'bad');
+    if (!ok) $('status').textContent = JSON.stringify(d);
+  } catch (e) { $('health').textContent = 'offline'; $('health').className = 'pill bad'; }
+}
+refreshHealth(); setInterval(refreshHealth, 10000);
+
+function floatToWav(float32, rate) {
+  const len = float32.length, buf = new ArrayBuffer(44 + len * 2), v = new DataView(buf);
+  const write = (o, s) => { for (let i=0;i<s.length;i++) v.setUint8(o+i, s.charCodeAt(i)); };
+  write(0,'RIFF'); v.setUint32(4, 36+len*2, true); write(8,'WAVE'); write(12,'fmt ');
+  v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true);
+  v.setUint32(24,rate,true); v.setUint32(28,rate*2,true); v.setUint16(32,2,true); v.setUint16(34,16,true);
+  write(36,'data'); v.setUint32(40,len*2,true);
+  let o=44; for (let i=0;i<len;i++,o+=2) { const s=Math.max(-1,Math.min(1,float32[i])); v.setInt16(o, s<0?s*0x8000:s*0x7fff, true); }
+  return new Blob([buf], {type:'audio/wav'});
+}
+
+async function to16k(float32, inRate) {
+  if (inRate === 16000) return float32;
+  const ctx = new OfflineAudioContext(1, Math.ceil(float32.length * 16000 / inRate), 16000);
+  const b = ctx.createBuffer(1, float32.length, inRate); b.copyToChannel(float32, 0);
+  const s = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination); s.start();
+  const out = await ctx.startRendering(); return out.getChannelData(0);
+}
+
+$('rec').onclick = async () => {
+  if (!recording) {
+    stream = await navigator.mediaDevices.getUserMedia({audio:{channelCount:1, echoCancellation:true, noiseSuppression:true}});
+    const ctx = new AudioContext(); const src = ctx.createMediaStreamSource(stream);
+    const proc = ctx.createScriptProcessor(4096,1,1); chunks=[];
+    proc.onaudioprocess = e => chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+    src.connect(proc); proc.connect(ctx.destination); recorder = {ctx, proc, src};
+    recording = true; startedAt = performance.now(); $('rec').textContent = 'Parar e enviar'; $('status').textContent = 'Gravando…';
+  } else {
+    recording = false; $('rec').textContent = 'Gravar'; $('rec').disabled = true; $('status').textContent = 'Processando…';
+    const {ctx,proc,src} = recorder; proc.disconnect(); src.disconnect(); stream.getTracks().forEach(t=>t.stop());
+    const n = chunks.reduce((a,c)=>a+c.length,0), all = new Float32Array(n); let o=0; for (const c of chunks){all.set(c,o);o+=c.length;}
+    const pcm = await to16k(all, ctx.sampleRate); await ctx.close();
+    await send(new Blob([floatToWav(pcm,16000)],{type:'audio/wav'}), 'microfone');
+    $('rec').disabled = false;
+  }
+};
+$('sendfile').onclick = () => $('file').click();
+$('file').onchange = async e => { const f=e.target.files[0]; if(f) await send(f, f.name); e.target.value=''; };
+
+async function send(blob, label) {
+  const fd = new FormData();
+  fd.append('audio', blob, 'turn.wav');
+  fd.append('system_prompt', $('system').value);
+  fd.append('voice_prompt', $('voice').value);
+  fd.append('language', $('lang').value);
+  fd.append('tools', $('tools').value || '');
+  const t0 = performance.now();
+  try {
+    const r = await fetch('/v1/voice/turn', {method:'POST', body:fd});
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.detail || r.statusText);
+    addTurn(label, d, (performance.now()-t0)/1000);
+    $('status').textContent = '';
+  } catch(e) { $('status').textContent = 'Erro: ' + e.message; }
+}
+
+function addTurn(label, d, wall) {
+  const turns = $('turns');
+  const empty = turns.querySelector('p.hint');
+  if (empty && turns.children.length === 1) empty.remove();
+  const box = document.createElement('div'); box.className='turn';
+  const t = d.timings || {};
+  box.innerHTML = `<div class="who">Você · ${label}</div><div class="bubble"></div>
+    <div class="who">Dot</div><div class="bubble"></div>
+    <div class="hint">stt ${t.stt_s??'-'}s · chat ${t.chat_s??'-'}s · tts ${t.tts_s??'-'}s · total ${t.total_s??wall.toFixed(2)}s</div>`;
+  box.querySelectorAll('.bubble')[0].textContent = d.transcript || '';
+  box.querySelectorAll('.bubble')[1].textContent = d.text || '(tool call)';
+  if (d.tool_calls && d.tool_calls.length) {
+    const pre=document.createElement('pre'); pre.textContent=JSON.stringify(d.tool_calls,null,2); box.appendChild(pre);
+  }
+  if (d.audio_b64) { const a=document.createElement('audio'); a.controls=true; a.src='data:audio/wav;base64,'+d.audio_b64; box.appendChild(a); }
+  $('turns').prepend(box);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,25 @@
+# weights and large artifacts never go in (see manifest/models.yaml)
+*.gguf
+*.gguf_file
+*.part
+*.safetensors
+dense.bin
+experts.bin
+
+# builds, environments and caches
+build*/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+node_modules/
+
+# local state, logs and backups
+*.log
+*.bak*
+*.db
+events.jsonl
+.env
+.opencode/
+orquestrator/data/

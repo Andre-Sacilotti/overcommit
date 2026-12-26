@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# orq-bridge: servidor MCP stdio da ponte para herdr/consultores externos.
+# O omp o inicia como processo filho; o stdout e exclusivo do protocolo.
+set -euo pipefail
+here="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+exec python3 "$here/bridge/mcp_server.py" --config "${ORQ_CONFIG:-$here/config.yaml}" "$@"

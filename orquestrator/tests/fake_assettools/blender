@@ -1,0 +1,28 @@
+#!/usr/bin/env python3
+"""Falso do Blender: so os efeitos de cada script de tools/assetgen."""
+import json, sys
+from pathlib import Path
+script = Path(sys.argv[sys.argv.index("-P") + 1]).name
+args = sys.argv[sys.argv.index("--") + 1:]
+if script == "blender_material.py":
+    Path(args[1]).write_bytes(b"png")
+elif script == "blender_post.py":
+    Path(args[1]).write_bytes(b"glb")
+    Path(args[4]).write_text(json.dumps({"tris": 100, "size_m": [1, 1, float(args[2])]}))
+elif script == "render_views.py":
+    Path(args[1] + ".png").write_bytes(b"png")
+elif script == "blender_parts.py":
+    parts = json.loads(Path(args[2]).read_text())
+    Path(args[4]).write_bytes(b"glb")
+    nos = {"corpo": {"movimento": "corpo", "tris": 80}}
+    for q in parts:
+        if q["movimento"] == "efeito":
+            nos["fx_" + q["nome"]] = {"movimento": "efeito", "pai": None, "posicao": [0, 0.5, 0.3], "normal": [0, 0, 1]}
+        else:
+            nos[q["nome"]] = {"movimento": q["movimento"], "pivo": [0, 0.5, 0.3], "eixo": [0, 1, 0], "eixo_nome": "y",
+                              "tris": 20, **({"animacao": "abrir_" + q["nome"], "abre_graus": -100.0}
+                                             if q["movimento"] == "dobradica" else {})}
+    Path(args[7]).write_text(json.dumps({"asset": Path(args[4]).name, "tamanho_m": [0.6, float(args[5]), 0.5],
+                                         "nos": nos, "faltaram": [], "fps": 24, "tris": 100, "tris_in": 400}))
+    for x in args[8:10]:
+        Path(x).write_bytes(b"glb")

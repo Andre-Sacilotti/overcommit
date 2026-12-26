@@ -1,0 +1,10 @@
+{
+  "name": "oc-orq-stats",
+  "version": "0.1.0",
+  "description": "Bloco de sidebar do opencode (TUI) com o orquestrador: modelo carregado, cache hit rate e tok/s.",
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./tui": "./tui.tsx"
+  }
+}

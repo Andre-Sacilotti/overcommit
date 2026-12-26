@@ -1,0 +1,72 @@
+# Números medidos à mão (benchmarks), por modelo. Tudo nas 2 RTX 3060 com o teto de 1500 MHz do orquestrador.
+# tok/s de decode = tokens gerados / tempo de decode; prefill = tokens do prompt lidos / tempo de leitura.
+# A produção (pedidos reais) não entra aqui: scripts/model_table.py lê do orq.db.
+
+"Inkling-2-Mini (UD-Q4_K_XL)":
+  decode_short: {value: "89,6", note: "temperatura 1, contexto curto", date: 2026-12-06,
+                 source: "programa ik2-200 (wt/maya-ik2-200, answers/2026-12-06-ik2-200): referência de produção"}
+  decode_long: {value: "~65 a ~100K", date: 2026-11-28, source: "comentário do config.yaml (config da época: KV f16, ctx 120K)"}
+  prefill: {value: null, note: "sem bench nesta máquina; ver a produção"}
+  park_swap: {value: "~2,7 s (RAM) / ~6 s (disco) contra 36-180 s de leitura fria", date: 2026-11-28, source: config.yaml}
+  kv_per_position: {value: "18 KiB (fp8): ~4 GiB por conversa de 225K", date: 2026-11-30, source: config.yaml}
+
+"Qwen4-35B-A3B (UD-Q2_K_XL 262K int8)":
+  decode_short: {value: "102,5 (1 sessão); 2 × 93,8 = 167 (2 sessões)", note: "bench-perf/load.py pelo orquestrador, com visão; sem visão 102,0 / 166 (A/B). Em 06/12, mesmo script: 112,9 / 2 × 99,7 = 195 (engine/qwen4/NOTES.md)",
+                 date: 2026-12-11, source: "bench/2026-12-11.md"}
+  decode_agent: {value: "~140 por sessão, 279 agregado (agente reescrevendo arquivo, STRATA_PIPED_LOOKUP=1)", date: 2026-12-06,
+                 source: engine/qwen4/NOTES.md}
+  decode_long: {value: "86,0 a 100K; 87,8 a 180K; 88,3 a 231K; 73,5 a 502K (1 slot de 512K)",
+                note: "100K: scripts/bench.py em 11/12 (bench/2026-12-11.md); o resto: engine/qwen4/NOTES.md, 06/12", date: 2026-12-11}
+  prefill: {value: "2.690 a 100K; 2.719 a 180K; 2.120 a 502K",
+            note: "100K: scripts/bench.py em 11/12 (bench/2026-12-11.md); o resto: engine/qwen4/NOTES.md, 06/12", date: 2026-12-11}
+  load: {value: "~54 s a frio", date: 2026-12-11, source: "medida do abliterated, mesma config (NOTES.md)"}
+  vram: {value: "11,1 / 10,5 GiB", date: 2026-12-11, source: "medida do abliterated, mesma config"}
+  ram: {value: "~6 GiB disponíveis com o modelo no ar, medido antes da visão (o leitor usa ~0,9 GiB)", note: "o strata-vision residente entrou em 11/12", date: 2026-12-11, source: NOTES.md}
+
+"Qwen4-35B-A3B-Cyber (Q4_K_M 262K int8)":
+  decode_short: {value: "82-86; 88,7 (load.py)", note: "82-86: temperatura 1, 509 tokens, 53-57% dos drafts MTP aceitos (PROVENANCE.md); 88,7: bench-perf/load.py com visão; scripts/bench.py deu 80,6-86,7",
+                 date: 2026-12-11, source: "models/Qwen4-35B-A3B-Cyber-GGUF/PROVENANCE.md; bench/2026-12-11.md"}
+  decode_long: {value: "75,5 a 100K; 86,8 a 100K num resumo", note: "75,5: PROVENANCE.md; 86,8: scripts/bench.py (o lookup acerta mais num resumo)",
+                date: 2026-12-11, source: "PROVENANCE.md; bench/2026-12-11.md"}
+  prefill: {value: "3.274 a 100K; 2.712 a 100K (11/12)", note: "3.274: PROVENANCE.md (outro texto de enchimento); 2.712: scripts/bench.py",
+            date: 2026-12-11, source: "PROVENANCE.md; bench/2026-12-11.md"}
+  load: {value: "52-54 s a frio", date: 2026-12-11, source: PROVENANCE.md}
+  vram: {value: "11,2 / 11,1 GiB", date: 2026-12-11, source: PROVENANCE.md}
+  ram: {value: "~9 GiB disponíveis com o modelo no ar, medido antes da visão (o leitor usa ~0,9 GiB)", note: "o strata-vision residente entrou em 11/12", date: 2026-12-11, source: PROVENANCE.md}
+
+"Qwen4-35B-A3B (UD-Q4_K_XL 262K int8)":
+  decode_short: {value: "107,1 (média de 5 tipos de texto: código 116, refatoração 109, explicação 81, matemática 151, ensaio 79; no engine perf, 90,3); 88,6 (load.py, 1 sessão); 72,9 (ensaio do scripts/bench.py)",
+                 note: "5 tipos: frittata/bench direto no engine, 1 rodada de 768 tokens por tipo, mesmas seeds nos dois engines. load.py e bench.py pelo orquestrador, com visão: load.py 86,5 / 88,6 / 111,1 (engine perf: mediana 84,5); bench.py 68,0 / 72,9 / 76,1 (engine perf: mediana 77,5)",
+                 date: 2026-12-12, source: "bench/2026-12-12.md"}
+  decode_long: {value: "90,3 a 100K (engine perf: 77,5); 82,4 na medida direta no engine", note: "resumo de 256 tokens (scripts/bench.py)", date: 2026-12-12, source: "bench/2026-12-12.md"}
+  prefill: {value: "3.091 a 100K pelo orquestrador; 3.264 direto no engine (engine perf: 2.146)", note: "scripts/bench.py, prompt único (cache_n 0)", date: 2026-12-12, source: "bench/2026-12-12.md"}
+  load: {value: "67 s", date: 2026-12-12, source: "bench/2026-12-12.md (start_s do orquestrador)"}
+  vram: {value: "11,3 / 11,0 GiB", date: 2026-12-12, source: "bench/2026-12-12.md (nvidia-smi durante o bench)"}
+  ram: {value: "mínimo de 6,4 GiB disponíveis durante o bench, com o desktop aberto (sem cache de conversa)", date: 2026-12-12, source: "bench/2026-12-12.md (MemAvailable a cada 2 s)"}
+  vision: {value: "ok (4 cores certas, 57 tok/s na resposta)", date: 2026-12-12, source: "bench/2026-12-12.jsonl"}
+  quality: {value: "sem KL contra o llama.cpp para o Q4; só uma resposta greedy conferida (certa). O perfil inclui STRATA_HC_TC8DOWN=4, a única mudança com perda do FRITTATA", date: 2026-12-12, source: "bench/2026-12-12.md"}
+
+"Swift-Qwen4-35B-A3B (Q4_K_XL 262K int8)":
+  decode_short: {value: null, note: "não medido"}
+  decode_long: {value: "79,3 / 75,3 a 26K (com um app Android gastando CPU)", note: "2 pedidos de 1500 tokens, código como contexto, xhigh; o Q4_K_M nos mesmos pedidos: 66,3 / 66,5. Repetir com a máquina ociosa", date: 2026-12-13, source: "bench/2026-12-13-swift-ab.md"}
+  prefill: {value: "2.738 a 26K (com o app Android)", note: "prompt único (cache_n 0)", date: 2026-12-13, source: "bench/2026-12-13-swift-ab.md"}
+  load: {value: "62 s", date: 2026-12-13, source: "bench/2026-12-13-swift-ab.md (ready_after_s do orquestrador)"}
+  vram: {value: "11,1 / 11,0 GiB", date: 2026-12-13, source: "bench/2026-12-13-swift-ab.md (nvidia-smi durante o teste)"}
+  ram: {value: "mínimo de 8,6 GiB disponíveis durante o teste, com o desktop e o app Android abertos", date: 2026-12-13, source: "bench/2026-12-13-swift-ab.md"}
+  quality: {value: "sem KL nem benchmark de qualidade nesta máquina; só um tool call e uma conta (certos). Visão (vision.max_tokens 1024): 20/20 códigos em 14 px num print 1920×1080, contra 3/20 com 300 (bench/2026-12-13-swift-vision.md). STRATA_HC_TC8DOWN=4 (com perda), como o Q4_K_XL oficial", date: 2026-12-13, source: "bench/2026-12-13-swift-ab.md"}
+
+"NemoChonk-Nano-95B-A7B-Preview (Maya-S-IQ2_M)":
+  decode_short: {value: "92,8-93,0 em regime (688-690 ms, 64 tokens, prompt 1K; 69,2-69,7 no 1º candidato a frio, 918-925 ms)",
+                 note: "ABBA com o binário da lane CPU otimizada contra o anterior (720-723 ms / 88,5-88,9 tok/s; RAM_HOT 11000, flow0, 14 threads AVX2, draft lookup periódico 2). O binário congelado pós-limpeza, com visão e sob carga compartilhada (load ~10,4), deu 765-768 ms / 83,4-83,6 tok/s, contra 792,9 ms / 80,7 do salvo pré-limpeza na mesma carga",
+                 date: 2026-12-23, source: "bench/2026-12-23-nemochonk.md; bench/2026-12-23-nemochonk.json"}
+  decode_long: {value: null, note: "não medido acima do prompt de 1K"}
+  prefill: {value: "~680 a 1K em regime (1,50 s); ~185-202 no primeiro prompt (5,1-5,5 s); ~579-598 a 1K sob carga compartilhada",
+            note: "prompt único em inglês de 1024 tokens (0 reused), ABBA e verificação do binário congelado", date: 2026-12-23,
+            source: "bench/2026-12-23-nemochonk.md"}
+  prefill_shared: {value: "92-185 com pouca RAM livre", note: "pedidos de 1,7K a 15K tokens em 25/12; ~6,5 GB de experts frios ficam no page cache, e com ~4 GiB disponíveis eles são relidos do NVMe (10,2 GB lidos em 28 s)", date: 2026-12-25, source: "bench/2026-12-25-nemochonk-slots.md"}
+  park_swap: {value: "~0,4 s (RAM) / 0,6-1,3 s (SSD) contra 31-43 s de leitura fria", note: "conversas de ~2K (RAM) e 3,7-4,1K tokens (SSD e fria); não medido em conversas longas", date: 2026-12-25, source: "bench/2026-12-25-nemochonk-slots.md"}
+  load: {value: "~58-65 s a frio", note: "ready in 57,1-62,3 s no ABBA; 58,6 s na verificação final direta com mmproj; 62,0 s no engine e 64,8 s de start_s pelo orquestrador; inclui ~26-31 s de cópia do cache RAM-hot de 11 GiB (5214 experts)", date: 2026-12-23, source: "bench/2026-12-23-nemochonk.md"}
+  vram: {value: "10,7 / 10,2 GiB", note: "logo depois do ready pelo orquestrador: 10.949 / 10.475 MiB (a GPU0 inclui o desktop)", date: 2026-12-23, source: "bench/2026-12-23-nemochonk.md"}
+  ram: {value: "~12 GiB disponíveis com o modelo pronto, desktop e opencode abertos (MemAvailable, free -h)", date: 2026-12-23, source: "bench/2026-12-23-nemochonk.md"}
+  vision: {value: "ok: PNG 512×512 com 4 quadrantes nomeados certos (red/green/blue/yellow) pelo orquestrador em 11,07 s (51 tokens; encoder 6,27 s); mmproj sob demanda na GPU 0, 0 MiB residente", date: 2026-12-23, source: "bench/2026-12-23-nemochonk.md; bench/2026-12-23-nemochonk.json"}
+  quality: {value: "paridade greedy exata (64 tokens) contra a referência no ABBA e no binário congelado; no smoke pelo orquestrador respondeu 42 e acertou as 4 cores; sem KL", date: 2026-12-23, source: "bench/2026-12-23-nemochonk.md"}

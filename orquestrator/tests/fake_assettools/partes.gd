@@ -1,0 +1,1 @@
+../../tools/assetgen/partes.gd

@@ -1,0 +1,290 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "autoupdate": false,
+  "share": "disabled",
+  "compaction": {
+    "auto": true,
+    "buffer": "10%",
+    "background": false
+  },
+  "provider": {
+    "local": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Local Deployed Models",
+      "options": {
+        "baseURL": "http://127.0.0.1:8080/v1",
+        "apiKey": "{env:ORQ_LOCAL_API_KEY}",
+        "timeout": false,
+        "chunkTimeout": 1800000,
+        "headerTimeout": 1800000
+      },
+      "models": {
+        "Inkling-2-Mini (UD-Q4_K_XL)": {
+          "id": "Inkling-2-Mini (UD-Q4_K_XL)",
+          "name": "Inkling-2-Mini (UD-Q4_K_XL)",
+          "tool_call": true,
+          "reasoning": true,
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 262144,
+            "input": 252144,
+            "output": 65536
+          },
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            },
+            "xhigh": {
+              "reasoningEffort": "xhigh"
+            }
+          },
+          "options": {
+            "temperature": 1.0,
+            "top_p": 1.0
+          }
+        },
+        "Qwen4-35B-A3B (UD-Q2_K_XL 262K int8)": {
+          "id": "Qwen4-35B-A3B (UD-Q2_K_XL 262K int8)",
+          "name": "Qwen4-35B-A3B · Q2_K_XL · 262K int8",
+          "tool_call": true,
+          "reasoning": true,
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 262144,
+            "input": 250000,
+            "output": 32768
+          },
+          "variants": {
+            "off": {
+              "reasoningEffort": "none"
+            },
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            },
+            "xhigh": {
+              "reasoningEffort": "xhigh"
+            }
+          },
+          "options": {
+            "temperature": 1.0,
+            "top_p": 0.95,
+            "top_k": 20,
+            "min_p": 0.0,
+            "presence_penalty": 0.0,
+            "repetition_penalty": 1.0,
+            "chat_template_kwargs": {
+              "preserve_thinking": true
+            }
+          }
+        },
+        "Qwen4-35B-A3B-Cyber (Q4_K_M 262K int8)": {
+          "id": "Qwen4-35B-A3B-Cyber (Q4_K_M 262K int8)",
+          "name": "Qwen4-35B-A3B-Cyber · Q4_K_M · 262K int8",
+          "tool_call": true,
+          "reasoning": true,
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 262144,
+            "input": 250000,
+            "output": 32768
+          },
+          "variants": {
+            "off": {
+              "reasoningEffort": "none"
+            },
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            },
+            "xhigh": {
+              "reasoningEffort": "xhigh"
+            }
+          },
+          "options": {
+            "temperature": 1.0,
+            "top_p": 0.95,
+            "top_k": 20,
+            "min_p": 0.0,
+            "presence_penalty": 0.0,
+            "repetition_penalty": 1.0,
+            "chat_template_kwargs": {
+              "preserve_thinking": true
+            }
+          }
+        },
+        "Qwen4-35B-A3B (UD-Q4_K_XL 262K int8)": {
+          "id": "Qwen4-35B-A3B (UD-Q4_K_XL 262K int8)",
+          "name": "Qwen4-35B-A3B · UD-Q4_K_XL · 262K int8",
+          "tool_call": true,
+          "reasoning": true,
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 262144,
+            "input": 250000,
+            "output": 32768
+          },
+          "variants": {
+            "off": {
+              "reasoningEffort": "none"
+            },
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            },
+            "xhigh": {
+              "reasoningEffort": "xhigh"
+            }
+          },
+          "options": {
+            "temperature": 1.0,
+            "top_p": 0.95,
+            "top_k": 20,
+            "min_p": 0.0,
+            "presence_penalty": 0.0,
+            "repetition_penalty": 1.0,
+            "chat_template_kwargs": {
+              "preserve_thinking": true
+            }
+          }
+        },
+        "Swift-Qwen4-35B-A3B (Q4_K_XL 262K int8)": {
+          "id": "Swift-Qwen4-35B-A3B (Q4_K_XL 262K int8)",
+          "name": "Swift-Qwen4-35B-A3B · Q4_K_XL · 262K int8",
+          "tool_call": true,
+          "reasoning": true,
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 262144,
+            "input": 250000,
+            "output": 32768
+          },
+          "variants": {
+            "off": {
+              "reasoningEffort": "none"
+            },
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            },
+            "xhigh": {
+              "reasoningEffort": "xhigh"
+            }
+          },
+          "options": {
+            "temperature": 1.0,
+            "top_p": 0.95,
+            "top_k": 20,
+            "min_p": 0.0,
+            "presence_penalty": 0.0,
+            "repetition_penalty": 1.0,
+            "chat_template_kwargs": {
+              "preserve_thinking": true
+            },
+            "reasoningEffort": "xhigh"
+          }
+        },
+        "NemoChonk-Nano-95B-A7B-Preview (Maya-S-IQ2_M)": {
+          "id": "NemoChonk-Nano-95B-A7B-Preview (Maya-S-IQ2_M)",
+          "name": "NemoChonk-Nano-95B-A7B-Preview · Maya-S-IQ2_M",
+          "tool_call": true,
+          "reasoning": true,
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 400000,
+            "input": 380000,
+            "output": 32768
+          },
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            },
+            "max": {
+              "reasoningEffort": "max"
+            }
+          },
+          "options": {
+            "temperature": 1.0,
+            "top_p": 1.0,
+            "min_p": 0.005
+          }
+        }
+      }
+    }
+  },
+  "plugins": [
+    "./plugins/oc-context",
+    "/home/user/overcommit/orquestrator/opencode/plugins/subagent-serial"
+  ]
+}

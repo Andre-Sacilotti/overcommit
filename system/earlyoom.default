@@ -1,0 +1,12 @@
+# /etc/default/earlyoom - copiado de ~/strata/orquestrator/tools/earlyoom.default (20/11/2026; 29/11/2026)
+#
+# Rede de protecao contra o PC travar por falta de RAM. Desde 29/11/2026 o earlyoom POUPA os modelos:
+# matar o motor (maya-ik2 etc.) perdia as conversas guardadas em RAM (o cache). A guarda do agendador
+# (config.yaml, memory_guard) so avisa; quem libera RAM com ~1,2 GiB livres e o earlyoom, em outro processo.
+#   -m 4,2      SIGTERM com MemAvailable <= 4% (~1,2 GiB), SIGKILL <= 2%
+#   -s 100,100  ignora o swap (a condicao de swap fica sempre verdadeira): decide so pela RAM
+#   --avoid     motores de modelo (maya, strata, llama) e a sessao grafica, systemd, docker, ssh e audio.
+#               No v1.6.2 o --avoid tira 300 do badness (nao isenta): sem o oom_score_adj 900 (o agendador
+#               nao grava mais), o motor de ~14 GiB fica com ~50 e so e escolhido se nada passar de ~2 GiB.
+# Sem aspas, espacos ou $ nas regex: o systemd divide $EARLYOOM_ARGS por espacos e nao trata aspas.
+EARLYOOM_ARGS="-m 4,2 -s 100,100 -r 3600 --avoid qemu-system-x86|maya|strata|llama|gnome-shell|Xorg|Xwayland|systemd|dockerd|containerd|sshd|pipewire|wireplumber|gdm"

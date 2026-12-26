@@ -1,0 +1,247 @@
+#!/usr/bin/env python3
+"""Start/stop/use the local Qwen-Image-2.1-Turbo image service.
+
+Examples:
+    bin/orq-image start
+    bin/orq-image status
+    bin/orq-image generate "a compact mining conveyor, low-poly game asset" \
+        --width 1024 --height 1024 --steps 8 --seed 42
+    bin/orq-image stop
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import signal
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+STATE = Path(
+    os.environ.get(
+        "ORQ_IMAGE_STATE_DIR", Path.home() / ".local/state/orquestrator/images"
+    )
+).expanduser()
+PID_FILE = STATE.parent / "image-gen.pid"
+LOG_FILE = STATE.parent / "logs/image-service.log"
+BASE = f"http://{os.environ.get('ORQ_IMAGE_HOST', '127.0.0.1')}:{os.environ.get('ORQ_IMAGE_PORT', '8792')}"
+
+
+def _get(path: str, timeout: float = 5.0) -> dict:
+    with urllib.request.urlopen(BASE + path, timeout=timeout) as r:
+        return json.loads(r.read().decode())
+
+
+def _post(path: str, payload: dict, timeout: float = 900.0) -> dict:
+    req = urllib.request.Request(
+        BASE + path,
+        data=json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json", "Host": BASE.split("//")[1]},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read().decode())
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode(errors="replace")
+        try:
+            data = json.loads(body)
+        except json.JSONDecodeError:
+            data = {"error": {"message": body}}
+        raise SystemExit(f"HTTP {exc.code}: {json.dumps(data, indent=2, ensure_ascii=False)}")
+
+
+def _pid() -> int | None:
+    try:
+        pid = int(PID_FILE.read_text().strip())
+    except (OSError, ValueError):
+        return None
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return None
+    return pid
+
+
+def start(foreground: bool = False) -> int:
+    pid = _pid()
+    if pid:
+        try:
+            h = _get("/healthz")
+            print(f"image-gen ja rodando (pid {pid}): {BASE} state={h.get('state')}")
+            return 0
+        except Exception:
+            print(f"pid {pid} existe mas /healthz nao responde; reiniciando")
+            stop()
+    STATE.mkdir(parents=True, exist_ok=True)
+    LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+    env = os.environ.copy()
+    env["PYTHONPATH"] = str(ROOT) + (
+        os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else ""
+    )
+    cmd = [sys.executable, "-m", "orq.image_gen"]
+    if foreground:
+        env["ORQ_IMAGE_STATE_DIR"] = str(STATE)
+        return subprocess.call(cmd, cwd=str(ROOT), env=env)
+    logf = LOG_FILE.open("ab")
+    proc = subprocess.Popen(
+        cmd,
+        cwd=str(ROOT),
+        env=env,
+        stdout=logf,
+        stderr=subprocess.STDOUT,
+        start_new_session=True,
+    )
+    logf.close()
+    PID_FILE.write_text(str(proc.pid) + "\n")
+    deadline = time.time() + 25
+    while time.time() < deadline:
+        if proc.poll() is not None:
+            print(f"servico morreu na largada (rc={proc.returncode}); log: {LOG_FILE}")
+            print(LOG_FILE.read_text(errors="replace")[-3000:])
+            return 1
+        try:
+            h = _get("/healthz", timeout=2)
+            print(f"image-gen no ar: {BASE} (pid {proc.pid}) ready={h.get('ready')}")
+            return 0
+        except Exception:
+            time.sleep(0.5)
+    print(f"timeout esperando /healthz; pid={proc.pid} log={LOG_FILE}")
+    return 1
+
+
+def _descendants(pid: int) -> list[int]:
+    try:
+        import psutil
+
+        proc = psutil.Process(pid)
+        return [p.pid for p in proc.children(recursive=True)]
+    except Exception:
+        return []
+
+
+def stop() -> int:
+    pid = _pid()
+    if not pid:
+        print("image-gen nao esta rodando")
+        PID_FILE.unlink(missing_ok=True)
+        return 0
+    children = _descendants(pid)
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except OSError as exc:
+        print(f"falha ao parar pid {pid}: {exc}")
+        return 1
+    # A 1024x1024 generation takes ~24 s; give it time to finish or for the
+    # lifespan shutdown to kill sd-cli.
+    deadline = time.time() + 60
+    while time.time() < deadline:
+        try:
+            os.kill(pid, 0)
+        except OSError:
+            PID_FILE.unlink(missing_ok=True)
+            print(f"image-gen parado (pid {pid})")
+            return 0
+        time.sleep(0.5)
+    for child in children:
+        try:
+            os.kill(child, signal.SIGKILL)
+        except OSError:
+            pass
+    os.kill(pid, signal.SIGKILL)
+    PID_FILE.unlink(missing_ok=True)
+    print(f"image-gen morto com SIGKILL (pid {pid}); filhos={children}")
+    return 0
+
+
+def status(as_json: bool = False) -> int:
+    try:
+        h = _get("/healthz")
+        try:
+            s = _get("/status")
+        except Exception:
+            s = {}
+    except Exception as exc:
+        print(f"image-gen fora do ar em {BASE}: {exc}")
+        return 1
+    if as_json:
+        print(json.dumps({**h, "status": s}, indent=2, ensure_ascii=False))
+    else:
+        print(f"URL:      {BASE}")
+        print(f"estado:   {h.get('state')}  fila={h.get('queue')}")
+        print(f"modelo:   {h.get('model')}")
+        print(f"ready:    {h.get('ready')}  missing={h.get('missing') or []}")
+        if s:
+            print(f"imagens:  {s.get('images')} em {s.get('images_dir')}")
+            print(f"GPUs:     {json.dumps(s.get('gpus'), ensure_ascii=False)}")
+            print(f"policy:   {json.dumps(s.get('policy'), ensure_ascii=False)}")
+    return 0
+
+
+def generate(args: argparse.Namespace) -> int:
+    payload = {
+        "prompt": args.prompt,
+        "negative_prompt": args.negative_prompt or "",
+        "width": args.width,
+        "height": args.height,
+        "steps": args.steps,
+        "seed": args.seed,
+        "output_format": args.format,
+        "wait_for_gpu": not args.no_wait,
+    }
+    print("gerando (pode parar o LLM e levar ~1 min)...", file=sys.stderr)
+    res = _post("/generate", payload, timeout=args.timeout)
+    if args.json:
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    else:
+        print(f"imagem:   {res['path']}")
+        print(f"url:      {res['url']}")
+        print(
+            f"tamanho:  {res['width']}x{res['height']}  seed={res['seed']}  "
+            f"tempo={res['elapsed_s']}s  steps={res['steps']}  gpu={res['gpu']}"
+        )
+        print()
+        print(f"![imagem]({res['url']})")
+    return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Orquestrator image generation (Qwen-Image-2.1-Turbo)")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p = sub.add_parser("start", help="inicia o servico em background")
+    p.add_argument("--foreground", action="store_true")
+    sub.add_parser("stop", help="para o servico")
+    p = sub.add_parser("status", help="mostra estado")
+    p.add_argument("--json", action="store_true")
+    p = sub.add_parser("generate", help="gera uma imagem")
+    p.add_argument("prompt")
+    p.add_argument("--negative-prompt", default="")
+    p.add_argument("--width", type=int, default=1024)
+    p.add_argument("--height", type=int, default=1024)
+    p.add_argument("--steps", type=int, default=8)
+    p.add_argument("--seed", type=int, default=None)
+    p.add_argument("--format", choices=["png", "jpeg", "jpg"], default="png")
+    p.add_argument("--no-wait", action="store_true")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--timeout", type=float, default=900)
+
+    args = ap.parse_args()
+    if args.cmd == "start":
+        return start(foreground=args.foreground)
+    if args.cmd == "stop":
+        return stop()
+    if args.cmd == "status":
+        return status(as_json=args.json)
+    if args.cmd == "generate":
+        return generate(args)
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

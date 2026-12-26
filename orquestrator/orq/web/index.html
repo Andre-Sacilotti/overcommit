@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>orquestrator</title>
+<link rel="stylesheet" href="/dashboard/app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">orquestrator</div>
+  <nav class="tabs" id="tabs" aria-label="Seções">
+    <button data-tab="live" class="active">Ao vivo</button>
+    <!-- Chat migrado para o Open WebUI (http://127.0.0.1:3000) -->
+    <button data-tab="metrics">Métricas</button>
+    <button data-tab="consultants">Consultores</button>
+    <button data-tab="params">Parâmetros</button>
+    <button data-tab="logs">Logs</button>
+    <button data-tab="controls">Controles</button>
+  </nav>
+  <div class="headline">
+    <span id="head-state" class="state">—</span>
+    <span id="head-model" class="head-model">—</span>
+    <span id="conn" class="conn off" title="atualização ao vivo (SSE)">offline</span>
+    <span id="head-updated" class="clock"></span>
+  </div>
+</header>
+
+<main>
+  <section id="tab-live" class="tab active">
+    <div class="first">
+      <aside class="now" id="now" aria-live="polite">
+        <div class="now-model" id="now-model">—</div>
+        <p class="now-line" id="now-line">carregando…</p>
+        <dl class="now-figs" id="now-figs"></dl>
+        <p class="now-foot" id="now-foot"></p>
+      </aside>
+      <section class="heat-sec" aria-labelledby="heat-title">
+        <div class="sec-head"><h2 id="heat-title">Uso por hora · 7 dias</h2><span class="note" id="heat-note">tokens de entrada + saída por hora local</span></div>
+        <div id="heat" class="heat" role="grid" aria-label="Tokens por hora nos últimos 7 dias"></div>
+        <div class="heat-foot">
+          <div id="heat-scale" class="scale" aria-hidden="true"></div>
+          <details class="table-view" id="heat-table-view"><summary>ver como tabela</summary><div id="heat-table"></div></details>
+        </div>
+
+        <section class="sec top3-sec" aria-labelledby="top3-title">
+          <div class="sec-head"><h2 id="top3-title">Tokens · 7 dias · 3 maiores modelos</h2>
+            <span class="keys"><i class="key k-cache"></i>do cache <i class="key k-new"></i>entrada nova <i class="key k-out"></i>saída</span></div>
+          <div id="top3" class="top3"><p class="empty">carregando…</p></div>
+        </section>
+      </section>
+    </div>
+
+    <section class="sec" aria-labelledby="req-title">
+      <div class="sec-head"><h2 id="req-title">Pedidos</h2>
+        <span class="keys"><i class="key k-queue"></i>fila <i class="key k-new"></i>prefill <i class="key k-out"></i>decode <span class="note" id="live-queue"></span></span></div>
+      <div class="table-wrap"><table id="requests-table" class="data"><thead>
+        <tr><th>hora</th><th class="col-model">modelo</th><th class="dur-h">duração</th><th class="num">TTFT</th><th class="num">tok/s</th><th class="num">cache</th><th class="stc"><span class="sr-only">status</span></th></tr>
+      </thead><tbody></tbody></table></div>
+      <button type="button" class="linkbtn" id="req-more" hidden>mostrar todos</button>
+    </section>
+
+    <section class="sec" aria-labelledby="gpu-title">
+      <div class="sec-head"><h2 id="gpu-title">GPU e motor · últimos 15 min</h2><span class="note" id="gpu-note"></span></div>
+      <div class="strip motor"><span class="sl">motor</span><div class="pw"><svg id="motor-plot" class="plot" role="img" aria-label="motor nos últimos 15 min"></svg></div><span class="sv" id="motor-v">—</span></div>
+      <p class="note motor-note" id="motor-note"></p>
+      <div id="gpu-strips" class="gpu-cols"></div>
+    </section>
+
+    <section class="sec" id="park-panel" aria-labelledby="park-title">
+      <div class="sec-head"><h2 id="park-title">Conversas guardadas (park)</h2><span class="note" id="park-head">IK2_PARK do motor: vagas, cache por sessão, custo das trocas</span><button class="btn mini" data-park-op="free" title="Abre uma vaga: descarta o cache do subagente mais antigo e, sem subagente, o da principal menos recente (nunca o do modelo)">liberar uma vaga</button></div>
+      <div class="park-sum" id="park-cards"></div>
+      <div class="table-wrap"><table id="park-table" class="data"><thead>
+        <tr><th class="num">vaga</th><th>sessão</th><th>tipo</th><th>onde</th><th class="num">posições · KV</th><th class="num">último uso</th>
+          <th class="num">cache hit</th><th class="num">prefill evitado</th><th class="num">cópias</th><th>ações</th></tr>
+      </thead><tbody></tbody></table></div>
+      <details class="fold-sub"><summary>Sessões desde que o motor subiu <span class="note" id="park-sessions-count"></span></summary>
+      <div class="table-wrap"><table id="park-sessions" class="data"><thead>
+        <tr><th>sessão</th><th>tipo</th><th class="num">pedidos</th><th class="num">cache hit</th><th class="num">prompt</th><th class="num">lidos de novo</th><th class="num">tempo de prefill</th><th class="num">último pedido</th></tr>
+      </thead><tbody></tbody></table></div>
+      </details>
+      <details class="how"><summary>como ler esta seção</summary><p class="note park-note" id="park-note"></p></details>
+    </section>
+  </section>
+
+  <section id="tab-chat" class="tab" hidden>
+    <div class="chat-layout">
+      <aside class="chat-sidebar">
+        <div class="sec-head"><h2>Chats</h2><span class="note" id="chat-count"></span></div>
+        <button id="chat-new" class="btn" title="criar um chat novo">Novo chat</button>
+        <div id="chat-list" class="chat-list"></div>
+      </aside>
+      <div class="chat-main">
+        <div class="toolbar">
+          <label class="field">modelo
+            <select id="chat-model" title="modelo do agendador"><option value="orchestrator">orchestrator</option></select>
+          </label>
+          <label class="field">máx. de tokens
+            <input id="chat-max-tokens" type="number" min="1" max="32768" step="256" value="4096" title="limite de tokens da resposta">
+          </label>
+          <button id="chat-clear" class="btn">Limpar</button>
+          <button id="chat-stop" class="btn" disabled>Parar</button>
+          <span id="chat-status" class="pill off">pronto</span>
+        </div>
+        <div class="sec-head"><h2 id="chat-title">Conversa</h2><span class="note" id="chat-meta">sessões gravadas em orq.db</span></div>
+        <div id="chat-messages" class="chat-messages">
+          <div class="note" id="chat-empty">Nenhuma mensagem ainda. Escolha o modelo e escreva abaixo.</div>
+        </div>
+        <div class="chat-compose">
+          <textarea id="chat-input" rows="3" placeholder="Escreva uma mensagem…"></textarea>
+          <button id="chat-send" class="btn primary">Enviar</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-metrics" class="tab">
+    <nav class="subtabs" id="msections" aria-label="Seções de métricas">
+      <button data-sec="overview" class="active">Visão geral</button>
+      <button data-sec="cost">Custo</button>
+      <button data-sec="capacity">Capacidade</button>
+    </nav>
+    <div class="filters">
+      <div class="seg" id="windows" role="group" aria-label="Janela">
+        <button data-window="15m">15 min</button>
+        <button data-window="1h" class="active">1 h</button>
+        <button data-window="24h">24 h</button>
+        <button data-window="7d">7 d</button>
+        <button data-window="all">Tudo</button>
+      </div>
+      <div class="seg" id="families" role="group" aria-label="Arquitetura do modelo"></div>
+      <span class="note" id="metrics-note"></span>
+    </div>
+
+    <div class="msec" data-sec="overview">
+      <dl class="figs lead-row" id="metrics-totals"></dl>
+      <section class="sec">
+        <div class="sec-head"><h2>Por modelo</h2>
+          <span class="keys"><i class="key k-cache"></i>do cache <i class="key k-new"></i>entrada nova <i class="key k-out"></i>saída <span class="kdot"></span>mediana <span class="krange"></span>até o p95</span></div>
+        <div id="mm-chart" class="rch"></div>
+        <details class="table-view wide"><summary>ver como tabela</summary>
+          <div class="table-wrap"><table id="metrics-models" class="data"><thead></thead><tbody></tbody></table></div>
+        </details>
+      </section>
+      <section class="sec">
+        <div class="sec-head"><h2>Cada pedido no tempo</h2><span class="note" id="scatter-note"></span></div>
+        <div class="scat" id="scatter">
+          <div class="strip"><span class="sl">TTFT</span><div class="pw"><svg id="sc-ttft" class="plot" role="img" aria-label="TTFT de cada pedido"></svg></div></div>
+          <div class="strip"><span class="sl">decode <small>tok/s</small></span><div class="pw"><svg id="sc-dec" class="plot" role="img" aria-label="decode de cada pedido"></svg></div></div>
+          <div class="strip fails"><span class="sl">falhas</span><div class="pw"><svg id="sc-fail" class="plot" role="img" aria-label="pedidos que falharam"></svg></div></div>
+        </div>
+        <details class="table-view wide" id="scatter-twin"><summary>ver como tabela</summary>
+          <div class="table-wrap tall"><table class="data compact"><thead><tr><th>hora</th><th>modelo</th><th class="num">TTFT</th><th class="num">decode tok/s</th><th class="num">fila</th><th class="num">total</th><th>status</th></tr></thead><tbody></tbody></table></div>
+        </details>
+      </section>
+      <div class="cols2">
+        <section class="sec">
+          <div class="sec-head"><h2>Residência na GPU</h2><span class="keys"><i class="key k-occ"></i>no ar <i class="key k-load"></i>carregando</span></div>
+          <div id="metrics-residence" class="hbars"></div>
+        </section>
+        <section class="sec">
+          <div class="sec-head"><h2>Trocas de modelo</h2><span class="note" id="swaps-note"></span></div>
+          <div class="pw swaps"><svg id="swaps-plot" class="plot" role="img" aria-label="trocas de modelo na janela"></svg></div>
+          <details class="table-view wide"><summary>ver como tabela</summary>
+            <div class="table-wrap"><table id="swaps-table" class="data compact"><thead><tr><th>hora</th><th>de</th><th>para</th><th class="num">parar</th><th class="num">subir</th><th>status</th></tr></thead><tbody></tbody></table></div>
+          </details>
+        </section>
+      </div>
+    </div>
+
+    <div class="msec" data-sec="cost" hidden>
+      <section class="sec">
+        <div class="sec-head"><h2>O mesmo uso, em US$</h2>
+          <span class="keys"><i class="key k-ink"></i>eletricidade local <i class="key k-cache"></i>cache lido <i class="key k-new"></i>entrada <i class="key k-out"></i>saída</span></div>
+        <p class="note chart-sub" id="cost-note"></p>
+        <div id="cost-chart" class="rch"></div>
+        <details class="table-view wide"><summary>ver por modelo local</summary>
+          <div class="table-wrap"><table id="cost-table" class="data"><thead></thead><tbody></tbody></table></div>
+          <div class="note foot" id="cost-prices"></div>
+        </details>
+      </section>
+      <section class="sec">
+        <div class="sec-head"><h2>Preço por 1M de tokens</h2>
+          <span class="keys"><span class="kdot k-new"></span>entrada <span class="kdot k-out"></span>saída</span></div>
+        <p class="note chart-sub" id="price-note"></p>
+        <div id="price-chart" class="rch"></div>
+        <details class="table-view wide"><summary>ver como tabela</summary>
+          <div class="table-wrap"><table id="price-table" class="data"><thead></thead><tbody></tbody></table></div>
+        </details>
+        <details class="how"><summary>como é calculado</summary><div class="note foot" id="price-foot"></div></details>
+      </section>
+      <details class="sec fold">
+        <summary><h2>Eletricidade do uso local (Brasil)</h2><span class="note">estimativa</span></summary>
+        <dl id="metrics-power" class="kv"></dl>
+      </details>
+    </div>
+
+    <div class="msec" data-sec="capacity" hidden>
+      <section class="sec">
+        <div class="sec-head"><h2>Se rodasse um mês inteiro</h2>
+          <span class="keys"><i class="key k-cache"></i>do cache <i class="key k-new"></i>entrada nova <i class="key k-out"></i>saída</span></div>
+        <p class="note chart-sub" id="cap-note"></p>
+        <div id="cap-chart" class="rch"></div>
+        <details class="table-view wide"><summary>ver como tabela</summary>
+          <div class="table-wrap"><table id="cap-table" class="data"><thead></thead><tbody></tbody></table></div>
+        </details>
+        <details class="how"><summary>como é calculado</summary><div class="note foot" id="cap-foot"></div></details>
+      </section>
+      <section class="sec">
+        <div class="sec-head"><h2>Teto por tipo de token</h2>
+          <span class="keys"><span class="ktick"></span>pico (p95)</span></div>
+        <p class="note chart-sub" id="max-note"></p>
+        <div id="max-chart" class="rch"></div>
+        <details class="table-view wide"><summary>ver como tabela</summary>
+          <div class="table-wrap"><table id="max-table" class="data"><thead></thead><tbody></tbody></table></div>
+        </details>
+        <details class="how"><summary>como é calculado</summary><div class="note foot" id="max-foot"></div></details>
+      </section>
+    </div>
+  </section>
+
+  <section id="tab-consultants" class="tab">
+    <section class="sec">
+      <div class="sec-head"><h2>Planejadores e revisores</h2><span class="note" id="consult-chain"></span></div>
+      <div class="consult-list" id="consultant-cards"></div>
+      <p class="callout" id="consult-warning" hidden></p>
+    </section>
+    <div class="cols2">
+      <section class="sec">
+        <div class="sec-head"><h2>herdr</h2><span class="note" id="herdr-session"></span></div>
+        <dl id="herdr-state" class="kv"></dl>
+      </section>
+      <section class="sec">
+        <div class="sec-head"><h2>Consultas recentes</h2><span class="note">ledger</span></div>
+        <div class="table-wrap"><table id="consult-recent" class="data"><thead>
+          <tr><th>início</th><th>tipo</th><th>consultor</th><th>status</th><th class="num">duração</th><th class="num">tokens</th></tr>
+        </thead><tbody></tbody></table></div>
+      </section>
+    </div>
+  </section>
+
+  <section id="tab-params" class="tab">
+    <section class="sec">
+      <div class="sec-head"><h2>Parâmetros de runtime</h2><span class="note" id="params-summary"></span></div>
+      <p class="note lead params-intro">
+        Edite <span class="mono">-ts</span> (split), <span class="mono">-ctk</span>/<span class="mono">-ctv</span>
+        (KV) e <span class="mono">-c</span> (contexto). A mudança vale no <b>próximo carregamento</b>
+        do modelo: um modelo no ar continua com os valores atuais e nenhum pedido em voo é derrubado.
+        No <b>coder/Strata</b> o contexto real vem de <span class="mono">--max-context</span> em
+        <span class="mono">profiles/coder.json</span>, não do <span class="mono">-c</span> do
+        <span class="mono">config.yaml</span>: o campo <span class="mono">ctx</span> mostra a fonte,
+        o valor atual e o baseline, e os botões <b>−</b>/<b>+</b> ajustam em passos de 8192
+        (Shift: 32768) antes de <b>Aplicar</b>. Os clientes (opencode, Open WebUI)
+        apenas <i>anunciam</i> um limite; quem manda no motor é o profile.
+        Campos marcados como <i>não usa</i> não existem naquele modelo.
+      </p>
+      <div id="params-warning" class="callout" style="display:none"></div>
+      <div class="table-wrap params-wrap">
+        <table id="params-table" class="data">
+          <thead>
+            <tr>
+              <th>modelo</th><th>motor</th><th>estado</th>
+              <th><span class="mono">-ts</span> split</th>
+              <th><span class="mono">-ctk</span></th><th><span class="mono">-ctv</span></th>
+              <th>contexto <span class="mono">-c</span>/profile</th>
+              <th><span class="mono">-ngl</span></th><th><span class="mono">-fa</span></th>
+              <th>baseline</th>
+            </tr>
+          </thead>
+          <tbody><tr><td colspan="10" class="empty">carregando…</td></tr></tbody>
+        </table>
+      </div>
+      <div class="actions">
+        <button id="params-apply" class="btn primary" disabled>Aplicar</button>
+        <span id="params-status" class="note"></span>
+        <button id="params-reset" class="btn danger" disabled>Resetar para o baseline</button>
+      </div>
+    </section>
+    <section class="sec">
+      <div class="sec-head"><h2>Baseline</h2><span class="note">snapshot imutável dos flags e do ctx do profile</span></div>
+      <dl id="params-baseline-info" class="kv"><dt>—</dt><dd>carregando…</dd></dl>
+    </section>
+  </section>
+
+  <section id="tab-logs" class="tab">
+    <div class="toolbar">
+      <label class="field">fonte
+        <select id="log-source">
+          <option value="events">events.jsonl</option>
+          <option value="scheduler">scheduler.out</option>
+          <option value="bridge">bridge.log</option>
+          <option value="herdr">herdr-orq.log</option>
+          <option value="orchestrator">logs/orchestrator.log</option>
+          <option value="coder">logs/coder.log</option>
+          <option value="researcher">logs/researcher.log</option>
+          <option value="planner">logs/planner.log</option>
+        </select>
+      </label>
+      <label class="field">linhas <input id="log-lines" type="number" min="20" max="2000" value="300"></label>
+      <button id="log-refresh" class="btn">Atualizar</button>
+      <label class="check"><input id="log-auto" type="checkbox"> atualizar a cada 5 s</label>
+      <span class="note mono" id="log-path"></span>
+    </div>
+    <pre id="logs" class="log"></pre>
+  </section>
+
+  <section id="tab-controls" class="tab">
+    <section class="sec">
+      <div class="sec-head"><h2>Modelos</h2><span class="note">o agendador mantém um backend por vez; carregar espera a troca terminar</span></div>
+      <div id="model-controls" class="control-list"></div>
+    </section>
+    <section class="sec">
+      <div class="sec-head"><h2>Estado</h2></div>
+      <dl id="admin-status" class="kv"></dl>
+    </section>
+    <section class="sec" id="lease-panel" aria-labelledby="lease-title">
+      <div class="sec-head"><h2 id="lease-title">Reserva da GPU</h2><span class="note">tira o modelo da GPU para um job de fora; os pedidos esperam na fila até a reserva acabar</span></div>
+      <div class="lease-row">
+        <span id="lease-state" class="lease-state" aria-live="polite">—</span>
+        <label class="field">expira em (min)
+          <input id="lease-min" type="number" min="1" max="720" step="1" value="30" title="a reserva se desfaz sozinha depois deste tempo">
+        </label>
+        <button id="lease-take" class="btn" type="button" title="Espera os pedidos em voo acabarem, descarrega o modelo e segura a GPU">Reservar GPU</button>
+        <button id="lease-release" class="btn" type="button" disabled>Liberar</button>
+      </div>
+    </section>
+    <section class="sec danger-zone" id="danger-zone">
+      <div class="sec-head"><h2>Descarregar</h2><span class="note">libera a GPU quando não houver pedidos em voo</span></div>
+    </section>
+  </section>
+</main>
+
+<footer><span>127.0.0.1 · sem CDN · somente leitura do herdr</span><span id="footer-ts"></span></footer>
+<div id="tip" class="tip" role="tooltip" hidden></div>
+<script src="/dashboard/app.js"></script>
+</body>
+</html>

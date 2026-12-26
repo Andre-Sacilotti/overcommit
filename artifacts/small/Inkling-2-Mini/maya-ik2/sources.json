@@ -1,0 +1,13 @@
+{
+ "tools": "a254d1de1ee39624",
+ "gguf": {
+  "name": "Inkling-2-Mini-UD-Q4_K_XL.gguf",
+  "size": 17629759456
+ },
+ "files": [
+  {
+   "name": "Inkling-2-Mini-UD-Q4_K_XL.gguf",
+   "size": 17629759456
+  }
+ ]
+}

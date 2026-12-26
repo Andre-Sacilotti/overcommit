@@ -1,0 +1,50 @@
+# The engines behind the six models. scripts/build-engines.sh clones each repo at `commit`, checks that its source
+# tree is `tree`, and builds it in `path`, which is where the engine configs look for the binary.
+# Each repo's main has one more commit on top (its README); the engine code is the same.
+# The two maya repos use SHA-256 object ids; `base` is always the commit in the upstream repo.
+
+frittata:
+  repo: https://github.com/Andre-Sacilotti/frittata
+  upstream: https://github.com/Niko1221/Strata
+  base: ac85058cad203cbd5aa2ea726fe2156a162eb0ef              # 2026-12-04
+  commit: f1ddcf65ac8c51d69397c1ec80ca73a73c61b6af
+  tree: ae214277866af4065feea92ee8aa23e2486af437
+  path: ~/strata/wt/frittata-delta
+  binary: build-prod/strata
+  server: /usr/bin/python3 terminal/serve/server.py --engine strata   # python/strata-server-system.txt
+  models:
+    - "Qwen4-35B-A3B (UD-Q2_K_XL 262K int8)"
+    - "Qwen4-35B-A3B-Cyber (Q4_K_M 262K int8)"
+    - "Qwen4-35B-A3B (UD-Q4_K_XL 262K int8)"
+    - "Swift-Qwen4-35B-A3B (Q4_K_XL 262K int8)"
+
+strata-vision:                    # not an engine: the CPU image reader and the GGUF tools, from an earlier FRITTATA commit
+  repo: https://github.com/Andre-Sacilotti/frittata
+  commit: 019e170a7fb3fe5e05c0913419a1443cbaa7ad43
+  tree: 7558d54b3d2366d85ce7f6ba0ac91939318a1a98
+  path: ~/strata/wt/strata-qwen4-perf
+  binary: build-vision/bin/strata-vision
+  used_by: the four Qwen4 models (images) and scripts/derive-artifacts.sh (conversion)
+
+maya-ik2-park:
+  repo: https://github.com/Andre-Sacilotti/maya-ik2-park
+  upstream: https://github.com/mw00/project-maya
+  base: 8c9914df5f9755f255a697e5f520205f5fc50fdc              # 2026-11-27
+  commit: 1d4e3027e647a93aa2fa908591f00345c1e9644b8c97b74db6cd8ff99d34927c
+  tree: 24bc4f0f365e2c4b67b0147143ee89c1d2f1f5c1e43a79e05a542a796ff1beb4
+  path: ~/strata/wt/maya-project
+  binary: build-park/maya-ik2                                 # and build-vision/bin/maya-vision
+  server: .venv/bin/python serve/server.py --engine maya      # python/maya-venv-requirements.txt
+  models: ["Inkling-2-Mini (UD-Q4_K_XL)"]
+
+maya-nemochonk-tp:
+  repo: https://github.com/Andre-Sacilotti/maya-nemochonk-tp
+  upstream: https://github.com/mw00/project-maya
+  base: dce6cdc8f0edbfd2caaf15b43bb9ac2ab5343f40              # v1.2.33, 2026-12-20
+  commit: a8b5b2d88a49959e4528883ea2f80e60a8e7a04e71ac5ce8abb26df8a77b71a8
+  tree: b29cad38d2dd507461e37f710c464f9b2525577be34a67cdf762404fd30d8b19
+  path: ~/strata/wt/maya-nemochonk-tp
+  binary: ~/strata/wt/maya-nemochonk-slots/build-prod/maya-nemochonk
+  server: .venv/bin/python serve/server.py --engine maya      # python/maya-venv-requirements.txt
+  license: src/nemochonk is under the Project Maya Attribution License 1.0; the rest is MIT
+  models: ["NemoChonk-Nano-95B-A7B-Preview (Maya-S-IQ2_M)"]

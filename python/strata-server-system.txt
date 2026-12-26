@@ -1,0 +1,5 @@
+# Server do Strata (wt/strata-qwen4-perf/terminal/serve/server.py), rodado pelo orquestrador com /usr/bin/python3
+# (Python 3.10.12 do Ubuntu 22.04), sem venv. Só bibliotecas padrão, mais:
+#   apt:  python3-jinja2 (3.0.3)  python3-numpy (1.21.5)  python3-pil (9.0.1)
+#   pip --user:  psutil==6.0.0
+# anthropic, jsonschema, referencing e zstandard aparecem em imports opcionais/testes e não estão instalados.

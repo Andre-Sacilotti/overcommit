@@ -1,0 +1,23 @@
+# Instalar: mkdir -p ~/.config/systemd/user && cp ~/overcommit/system/orquestrator.service ~/.config/systemd/user/
+#           systemctl --user daemon-reload && systemctl --user enable --now orquestrator
+#           loginctl enable-linger $USER      # opcional: sobe sem login grafico
+#           journalctl --user -u orquestrator -f
+# O agendador so sobe um backend quando chega o primeiro pedido; parado, nao usa VRAM.
+[Unit]
+Description=orquestrator (agendador de modelos locais: um modelo na GPU por vez)
+After=network-online.target
+
+[Service]
+ExecStart=/home/user/anaconda3/bin/python3 /home/user/overcommit/orquestrator/scheduler.py --config /home/user/overcommit/orquestrator/config.yaml
+WorkingDirectory=/home/user/overcommit/orquestrator
+Restart=on-failure
+RestartSec=5
+# SIGTERM -> o agendador derruba o backend (ate stop_timeout_s) antes de sair.
+TimeoutStopSec=120
+KillMode=mixed
+# Se o kernel/earlyoom matar o modelo por falta de RAM, o agendador continua no ar e trata o backend
+# morto sozinho (o padrao OOMPolicy=stop derrubava a unit inteira e todos os pedidos, como em 19/11).
+OOMPolicy=continue
+
+[Install]
+WantedBy=default.target

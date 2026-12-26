@@ -1,0 +1,6 @@
+oc-context: rizal72/opencode-plugins@aa8d3dd6849dd87ef15c3dd45ace7a3afad83f9b (plugins/oc-context), MIT. Copiado em 2026-11-22.
+sha256: index.ts 1b99788a..., package.json 2b5b461d..., tui.tsx d94f184e...
+Modificado localmente em 2026-11-29: tui.tsx ganhou a linha "Prefill" (progresso ao vivo do prompt lido pelo modelo
+do orquestrador); a lógica está em prefill.js (testes: node --test test/prefill.test.mjs). O sha256 de tui.tsx acima
+é o do original.
+Env: OC_CONTEXT_ORQ_URL (padrão http://127.0.0.1:8080), OC_CONTEXT_ORQ_PROVIDER (padrão "local").
