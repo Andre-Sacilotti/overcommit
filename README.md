@@ -64,7 +64,7 @@ Each engine is a fork with its own repo. They are pinned by commit in
   without re-reading their prompts. It also repairs tool calls that leak into the text.
 - **Careful with the machine.** It watches RAM, never kills a loaded model to free memory, and caps the GPU clock while
   a model runs. On Inkling 2 Mini the cap costs about 8% of decode speed and saves about 35% of the energy.
-- **A dashboard** at `/dashboard`: what is on the GPU, the queue, time to first token, cache hits, swaps, energy, logs
+- **A dashboard** at `/dashboard` ([screenshot](#dashboard)): what is on the GPU, the queue, time to first token, cache hits, swaps, energy, logs
   and a parameter editor. It shows request metrics, not the content of conversations. No build step, no CDN.
 
 ```sh
@@ -176,3 +176,13 @@ Smith and others, and a drafter by RadixArk. Each keeps its own license, and non
 This repo is [MIT](LICENSE). It includes the [Barlow](licenses/Barlow-OFL.txt) font (SIL OFL 1.1), the
 [oc-context](licenses/oc-context-LICENSE.txt) plugin (MIT, modified) and code adapted from
 [forge](licenses/forge-LICENSE.txt) (MIT).
+
+## Dashboard
+
+The front page, with **simulated data**. The interface is in Brazilian Portuguese.
+
+![The dashboard's front page: the loaded model and its figures, a heatmap of tokens per hour over seven days, the three most used models, recent requests split into queue, prefill and decode, GPU memory and load, and the parked conversations](docs/dashboard.png)
+
+From top to bottom: what is on the GPUs now, tokens per hour over the last week, the most used models, recent requests
+split into queue, prefill and decode, GPU memory and load around a model swap, and the conversations parked in RAM and on
+the SSD.
