@@ -123,21 +123,23 @@ def register_api(app: FastAPI, cfg: dict):
 
     def snapshot(view: dict, include_timeline: bool = True) -> dict:
         now = time.time()
+        st = store()
         out = {
             "ts": now,
             "status": sched().status(),
-            "samples": store().latest_samples(),
+            "samples": st.latest_samples(),
             "cache": {
-                "latest": store().latest_cache_samples(),
-                "history": store().cache_samples_since(now - 15 * 60, limit=500),
+                "latest": st.latest_cache_samples(),
+                "history": st.cache_samples_since(now - 15 * 60, limit=500),
             },
-            "requests": store().recent_requests(20),
+            "requests": st.recent_requests(20),
             "consultants": view,
             "events": events(20),
             "park": park_block(),
+            "persistent": st.list_persistent(30) if st is not None else [],
         }
         if include_timeline:
-            out["timeline"] = store().timeline_since(now - 2 * 3600, limit=160)
+            out["timeline"] = st.timeline_since(now - 2 * 3600, limit=160)
         return out
 
     def park_block() -> dict | None:

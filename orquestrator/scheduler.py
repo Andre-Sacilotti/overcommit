@@ -57,6 +57,7 @@ from orq.kvcache import KVDiskCache, cache_key, kv_settings
 from orq.leakguard import LEAK_FORMATS, MIRO_MARKERS, guard_json, guarded_sse, miro_nudge
 from orq.model_params import apply_values_to_model, extract_model_params
 from orq.model_params_api import register_model_params_api
+from orq.persistent_api import register_persistent_api
 from orq.personaplex import (
     PersonaPlexBusy,
     PersonaPlexError,
@@ -1883,6 +1884,7 @@ def build_app(cfg: dict) -> FastAPI:
     register_dashboard(app)
     register_chat_tools_api(app, cfg)
     register_assetgen_api(app, cfg)
+    register_persistent_api(app, cfg)
 
     @app.get("/health")
     async def health():

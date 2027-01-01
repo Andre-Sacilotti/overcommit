@@ -307,7 +307,6 @@ models:
       - "{port}"
       - --fit-max-tokens
 
-
 # Consultores externos (herdr/harness interativo). O `enabled` abaixo e apenas o estado
 # inicial: ele e semeado em `consultants_state` (SQLite) na primeira execucao; depois vale
 # o que o dashboard e `bin/orq planners|reviewers enable|disable` gravaram.

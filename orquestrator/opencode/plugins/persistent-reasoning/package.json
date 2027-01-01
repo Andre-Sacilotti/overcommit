@@ -1,0 +1,12 @@
+{
+  "name": "persistent-reasoning",
+  "version": "0.1.0",
+  "description": "opencode 2.4+: modo persistente por sessao (prazo UTC, relogio, diario e continuacao automatica) com espelho no orquestrador.",
+  "type": "module",
+  "exports": {
+    ".": "./index.js"
+  },
+  "scripts": {
+    "test": "node --test"
+  }
+}

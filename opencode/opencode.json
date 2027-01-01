@@ -285,6 +285,8 @@
   },
   "plugins": [
     "./plugins/oc-context",
-    "/home/user/overcommit/orquestrator/opencode/plugins/subagent-serial"
+    "./plugins/prefix-probe",
+    "/home/user/overcommit/orquestrator/opencode/plugins/subagent-serial",
+    "/home/user/overcommit/orquestrator/opencode/plugins/persistent-reasoning"
   ]
 }

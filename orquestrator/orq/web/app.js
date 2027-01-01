@@ -859,11 +859,95 @@ function updateLive() {
   if (isLiveVisible()) renderGpu();
   renderCache(live);
   renderPark(live);
+  renderPersistent(live);
   renderLease(live.status);
   if (live.consultants) renderConsultants(live.consultants);
   $('footer-ts').textContent = new Date().toLocaleString('pt-BR');
 }
 
+// ------------------------------------------------------------------ modo persistente
+const PR_STATE = { active: 'ativo', done: 'objetivo cumprido', incomplete: 'prazo esgotado', stopped: 'desligado' };
+const PR_REASON = { activated: 'ativado', turn_start: 'turno novo', updated: 'renovado', satisfied: 'persistent_done', reasoning_deadline_exceeded: 'prazo vencido', stopped: 'off' };
+const PR_KIND = { attempt: 'tentativa', done: 'concluído', final: 'resposta final', note: 'nota' };
+const prRem = (run, now) => {
+  if (!run || run.state !== 'active' || run.deadline_ts == null) {
+    return { text: run && run.ended_ts ? 'fim ' + fmtTime(run.ended_ts) : '—', cls: '' };
+  }
+  const rem = Number(run.deadline_ts) - now;
+  if (!Number.isFinite(rem)) return { text: '—', cls: '' };
+  if (rem <= 0) return { text: 'prazo vencido', cls: ' over' };
+  const low = run.duration_s && rem <= Number(run.duration_s) * 0.1;
+  return { text: fmtDur(rem), cls: low ? ' low' : '' };
+};
+function renderPersistent(live) {
+  const box = $('persistent-list');
+  if (!box) return;
+  const runs = (live && live.persistent) || [];
+  if (!runs.length) {
+    box.innerHTML = '<p class="empty">Nenhuma sessão em modo persistente. Use /persistent [duração] &lt;objetivo&gt; numa sessão do opencode2.</p>';
+    return;
+  }
+  const now = Date.now() / 1000;
+  // o SSE re-renderiza a lista a cada 2 s; guarda quais "ver objetivo, resultados e diário" estao abertos
+  const openRuns = new Set();
+  box.querySelectorAll('article.pr').forEach((el) => {
+    if (el.dataset.runId && el.querySelector('details.pr-more[open]')) openRuns.add(el.dataset.runId);
+  });
+  box.innerHTML = runs.map((run) => {
+    const state = String(run.state || 'active');
+    const label = PR_STATE[state] || state;
+    const rem = prRem(run, now);
+    const model = [run.model, run.agent].filter(Boolean).map(esc).join(' · ') || 'modelo —';
+    const objective = String(run.objective || '').trim();
+    const notes = Array.isArray(run.notes) ? run.notes : [];
+    const results = Array.isArray(run.results) ? run.results : [];
+    const latest = results.length ? results[results.length - 1] : null;
+    const resultsHtml = results.length
+      ? `<ol class="pr-results">${results.slice().reverse().map((r) => {
+          const kind = String(r.kind || 'attempt');
+          const tools = Array.isArray(r.tools) && r.tools.length ? `<span class="pr-when"> · ${esc(r.tools.join(', '))}</span>` : '';
+          const evidence = r.evidence ? `<div class="pr-evidence">evidência: ${esc(r.evidence)}</div>` : '';
+          return `<li><div><span class="pr-when">${esc(fmtDateTime(r.at))}</span><span class="pr-kind">${esc(PR_KIND[kind] || kind)}</span>${tools}</div><div class="pr-text">${esc(r.text || '')}</div>${evidence}</li>`;
+        }).join('')}</ol>`
+      : '<p class="pr-empty">Sem resultados ainda.</p>';
+    const notesHtml = notes.length
+      ? `<ol class="pr-notes">${notes.slice().reverse().map((n) => `<li><span class="pr-when">${esc(fmtDateTime(n.at))}</span> ${esc(n.text || '')}</li>`).join('')}</ol>`
+      : '<p class="pr-empty">Diário vazio.</p>';
+    const latestHtml = latest
+      ? `<div class="pr-latest"><div class="pr-label">último resultado · ${esc(PR_KIND[latest.kind] || latest.kind || '')} · ${esc(fmtDateTime(latest.at))}</div><div class="pr-text">${esc(latest.text || '')}</div>${latest.evidence ? `<div class="pr-evidence">evidência: ${esc(latest.evidence)}</div>` : ''}</div>`
+      : '';
+    const error = run.last_error && state === 'active' ? `<div class="pr-error">último erro (o run segue tentando): ${esc(run.last_error)}</div>` : '';
+    return `<article class="pr" data-state="${esc(state)}" data-run-id="${esc(run.run_id || '')}">
+      <div class="pr-head">
+        <span class="pill pr-state ${esc(state)}">${esc(label)}</span>
+        <span class="pr-model">${model}</span>
+        <span class="pr-sid mono" title="hash curto da sessão">#${esc(run.session_hash || '—')}</span>
+        <span class="pr-remaining${rem.cls}" data-deadline="${run.deadline_ts ?? ''}" data-duration="${run.duration_s ?? ''}" data-active="${state === 'active' ? '1' : '0'}">${esc(rem.text)}</span>
+      </div>
+      ${objective ? `<p class="pr-objective clip" title="${esc(objective)}">${esc(objective)}</p>` : ''}
+      <div class="pr-meta">
+        <span>passos ${fmtNum(run.steps ?? 0)} · continuações ${fmtNum(run.attempts ?? 0)}</span>
+        <span>prazo ${run.deadline_ts ? esc(fmtDateTime(run.deadline_ts)) : '—'}</span>
+        <span>motivo ${esc(PR_REASON[run.reason] || run.reason || '—')}</span>
+        <span>atualizado ${run.updated_ts ? esc(fmtTime(run.updated_ts)) : '—'}</span>
+      </div>
+      ${error}
+      ${latestHtml}
+      <details class="pr-more"><summary>ver objetivo, resultados e diário (${results.length} resultado${results.length === 1 ? '' : 's'}, ${notes.length} nota${notes.length === 1 ? '' : 's'})</summary>
+        ${objective ? `<div class="pr-label" style="margin-top:8px">objetivo</div><div class="pr-text">${esc(objective)}</div>` : ''}
+        <div class="pr-label" style="margin-top:8px">resultados intermediários</div>${resultsHtml}
+        <div class="pr-label" style="margin-top:10px">diário de notas</div>${notesHtml}
+      </details>
+    </article>`;
+  }).join('');
+  if (openRuns.size) {
+    box.querySelectorAll('article.pr').forEach((el) => {
+      if (!openRuns.has(el.dataset.runId)) return;
+      const details = el.querySelector('details.pr-more');
+      if (details) details.open = true;
+    });
+  }
+}
 const isLiveVisible = () => $('tab-live').classList.contains('active');
 
 async function fetchLive() {
@@ -2735,6 +2819,7 @@ async function initChatTab() {
 // ------------------------------------------------------------------ abas e inicialização
 const tabFetchers = {
   live: async () => { await fetchLive(); await fetchSamples(); await fetchCache(); fetchHeat(); fetchWeek(); },
+  persistent: async () => { await fetchLive(); },
   chat: initChatTab,
   metrics: fetchSummary,
   consultants: fetchConsultants,
@@ -2942,6 +3027,20 @@ function init() {
   setInterval(() => { if (isLiveVisible()) fetchHeat(); }, 60000);
   setInterval(() => { if (isLiveVisible()) fetchWeek(); }, 300000);
   setInterval(() => { if (isLiveVisible()) fetchCache(); }, 30000);
+  setInterval(() => {
+    const onPersistent = $('tab-persistent') && $('tab-persistent').classList.contains('active');
+    if (!isLiveVisible() && !onPersistent) return;
+    const now = Date.now() / 1000;
+    document.querySelectorAll('.pr-remaining[data-active="1"]').forEach((el) => {
+      const deadline = Number(el.dataset.deadline);
+      if (!Number.isFinite(deadline) || !deadline) return;
+      const duration = Number(el.dataset.duration) || 0;
+      const rem = prRem({ state: 'active', deadline_ts: deadline, duration_s: duration }, now);
+      el.textContent = rem.text;
+      el.classList.toggle('over', rem.cls.includes('over'));
+      el.classList.toggle('low', rem.cls.includes('low'));
+    });
+  }, 1000);
   if (state.nosse) {
     const el = $('conn');
     el.textContent = 'estático';

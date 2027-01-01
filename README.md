@@ -65,7 +65,9 @@ Each engine is a fork with its own repo. They are pinned by commit in
 - **Careful with the machine.** It watches RAM, never kills a loaded model to free memory, and caps the GPU clock while
   a model runs. On Inkling 2 Mini the cap costs about 8% of decode speed and saves about 35% of the energy.
 - **A dashboard** at `/dashboard` ([screenshot](#dashboard)): what is on the GPU, the queue, time to first token, cache hits, swaps, energy, logs
-  and a parameter editor. It shows request metrics, not the content of conversations. No build step, no CDN.
+  and a parameter editor. It shows request metrics, not the content of conversations, except the **Persistent** tab:
+  that tab mirrors the runs started with `/persistent` in opencode (deadline countdown, objective, notes journal and
+  intermediate results pushed by the plugin). No build step, no CDN.
 
 ```sh
 curl 127.0.0.1:8080/v1/models
@@ -76,6 +78,25 @@ curl -X POST 127.0.0.1:8080/admin/stop      # unload, after the running requests
 > [!WARNING]
 > There is no authentication, and the scheduler's tool API can write files and run scripts. Keep it on `127.0.0.1`.
 > Conversations saved on the SSD are not encrypted.
+
+## opencode plugins
+
+`opencode/opencode.json` loads the local opencode plugins that ship in this repo:
+
+- **oc-context** (`opencode/plugins/oc-context`): context usage and live prefill in the TUI.
+- **prefix-probe** (`opencode/plugins/prefix-probe`): logs request prefix hashes for cache debugging and keeps the
+  prefix stable across compaction.
+- **subagent-serial** (`orquestrator/opencode/plugins/subagent-serial`): in a session with local subagents, only one
+  of them talks to the model at a time; the parent keeps working while the children wait in line.
+- **persistent-reasoning** (`orquestrator/opencode/plugins/persistent-reasoning`): `/persistent [duration] <objective>`
+  puts that session in a deadline mode (default 24 h) with a UTC clock, a notes journal, automatic continuation until
+  `persistent_done` or the deadline, and a mirror in the dashboard's Persistent tab. Sessions that never run the
+  command are left untouched.
+
+The repo also carries `oc-orq-stats`, `asset-gen` and `retry-extend.ts`. `install.sh --configs` copies the plugins that
+live under `~/.config/opencode/plugins/` (`oc-context`, `prefix-probe`, `retry-extend.ts`); the others are loaded by
+path from the repo. Usage and internals of the persistent mode are in
+[`orquestrator/docs/persistent-reasoning.md`](orquestrator/docs/persistent-reasoning.md).
 
 ## Reproduce it
 
@@ -147,7 +168,7 @@ orquestrator/     the scheduler, its dashboard (orq/web), tests, docs and openco
 engine-configs/   one JSON per model: engine, weights, context, cache, drafter, tuned switches
 manifest/         pinned downloads, conversion recipes, engine commits and benchmark numbers
 bench/            dated measurements with their raw data
-opencode/         client config and a context plugin
+opencode/         client config and local opencode plugins
 scripts/          install, build, download, convert, benchmark, verify
 system/           systemd unit and earlyoom config
 python/           dependency lists

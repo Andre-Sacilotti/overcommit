@@ -182,6 +182,30 @@ CREATE TABLE IF NOT EXISTS chat_messages (
     FOREIGN KEY(chat_id) REFERENCES chat_sessions(id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_chat_messages_chat_ts ON chat_messages(chat_id, ts, id);
+
+CREATE TABLE IF NOT EXISTS persistent_runs (
+    run_id TEXT PRIMARY KEY,
+    session_hash TEXT NOT NULL,
+    provider TEXT,
+    model TEXT,
+    agent TEXT,
+    objective TEXT,
+    state TEXT NOT NULL,
+    reason TEXT,
+    duration_s REAL,
+    started_ts REAL NOT NULL,
+    deadline_ts REAL,
+    ended_ts REAL,
+    updated_ts REAL NOT NULL,
+    steps INTEGER NOT NULL DEFAULT 0,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    wrapup INTEGER NOT NULL DEFAULT 0,
+    notes_json TEXT,
+    results_json TEXT,
+    last_error TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_persistent_updated ON persistent_runs(updated_ts DESC);
+CREATE INDEX IF NOT EXISTS idx_persistent_state ON persistent_runs(state, updated_ts DESC);
 """
 
 DEFAULT_CHAT_TITLE = "Novo chat"
@@ -219,6 +243,26 @@ CONSULT_COLS = {
     "completion_tokens", "cache_read_tokens", "cache_write_tokens", "cost_usd",
     "error", "transcript_path", "prompt_path", "answer_path", "meta_json",
 }
+
+
+PERSISTENT_COLS = {
+    "run_id", "session_hash", "provider", "model", "agent", "objective", "state",
+    "reason", "duration_s", "started_ts", "deadline_ts", "ended_ts", "updated_ts",
+    "steps", "attempts", "wrapup", "notes_json", "results_json", "last_error",
+}
+
+
+def _persistent_row(row: sqlite3.Row) -> dict:
+    out = dict(row)
+    for key, col in (("notes", "notes_json"), ("results", "results_json")):
+        raw = out.pop(col, None)
+        try:
+            value = json.loads(raw) if raw else []
+        except (TypeError, ValueError):
+            value = []
+        out[key] = value if isinstance(value, list) else []
+    out["wrapup"] = bool(out.get("wrapup"))
+    return out
 
 
 def _int(value) -> int | None:
@@ -1018,6 +1062,28 @@ class Store:
             row = self._one("SELECT COUNT(*) AS n FROM chat_messages WHERE chat_id=?", (chat_id,))
         return int(row["n"]) if row else 0
 
+    # ------------------------------------------------------------- modo persistente (espelho do plugin)
+    def upsert_persistent(self, rec: dict):
+        cols = [c for c in rec if c in PERSISTENT_COLS]
+        placeholders = ",".join("?" for _ in cols)
+        updates = ",".join(f"{c}=excluded.{c}" for c in cols if c != "run_id")
+        self._write(
+            f"INSERT INTO persistent_runs ({','.join(cols)}) VALUES ({placeholders}) "
+            f"ON CONFLICT(run_id) DO UPDATE SET {updates}",
+            tuple(rec[c] for c in cols))
+
+    def get_persistent(self, run_id: str) -> dict | None:
+        row = self._one("SELECT * FROM persistent_runs WHERE run_id=?", (run_id,))
+        return _persistent_row(row) if row else None
+
+    def list_persistent(self, limit: int = 30) -> list[dict]:
+        limit = max(1, min(int(limit), 200))
+        rows = self._all(
+            "SELECT * FROM persistent_runs "
+            "ORDER BY CASE WHEN state='active' THEN 0 ELSE 1 END, updated_ts DESC, run_id LIMIT ?",
+            (limit,))
+        return [_persistent_row(r) for r in rows]
+
     # ------------------------------------------------------------- retencao
     def _rollup_energy(self, samples_before: float):
         """Guarda em `energy_hourly`, por modelo e hora, a energia (ativa, com modelo no ar e por fase) das amostras que
@@ -1052,3 +1118,5 @@ class Store:
                     self.conn.execute("DELETE FROM requests WHERE ts < ?", (history_before,))
                     self.conn.execute("DELETE FROM swaps WHERE ts < ?", (history_before,))
                     self.conn.execute("DELETE FROM timeline WHERE ts < ?", (history_before,))
+                    self.conn.execute("DELETE FROM persistent_runs WHERE state<>'active' AND updated_ts < ?",
+                                      (history_before,))

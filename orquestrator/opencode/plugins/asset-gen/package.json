@@ -1,0 +1,12 @@
+{
+  "name": "asset-gen",
+  "version": "0.1.0",
+  "description": "opencode 2.3: tool gerar_asset - modelo 3D (GLB) ou textura PBR tileable pelo pipeline local do orquestrador (POST :8080/v1/assets/generate)",
+  "type": "module",
+  "exports": {
+    ".": "./index.js"
+  },
+  "dependencies": {
+    "effect": "4.0.0-beta.83"
+  }
+}

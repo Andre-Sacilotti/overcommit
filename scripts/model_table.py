@@ -30,7 +30,12 @@ MIN_PREFILL_TOKENS = 2048    # pedido conta no prefill se leu ao menos isto de t
 
 def engine_config_path(cmd: list[str]) -> Path:
     live = cmd[cmd.index("--config") + 1]
-    return REPO / "engine-configs" / live.removeprefix(LIVE_ROOT)
+    if live.startswith(LIVE_ROOT):
+        return REPO / "engine-configs" / live.removeprefix(LIVE_ROOT)
+    path = Path(live)
+    if path.exists():                    # engine fora de ~/strata (ex.: mutratta), lido do PC
+        return path
+    return REPO / "engine-configs" / live.removeprefix("/home/user/")
 
 
 def arg(args: list[str], name: str, default=None):
@@ -50,9 +55,10 @@ def kib_k(n) -> str:
 def structure(name: str, entry: dict) -> dict:
     ec = json.loads(engine_config_path(entry["cmd"]).read_text())
     a, env = ec.get("args", []), ec.get("env", {})
-    exe = ec["exe"].removeprefix(LIVE_ROOT)
+    raw_exe = ec["exe"]
+    exe = raw_exe.removeprefix(LIVE_ROOT) if raw_exe.startswith(LIVE_ROOT) else raw_exe.removeprefix("/home/user/")
     s = {"engine": f"`{exe}`", "gpus": "+".join(str(g) for g in ec.get("gpu", [])),
-         "ctx": ctx_k(arg(a, "--max-context")), "slots": str(entry.get("max_inflight", 1)),
+         "ctx": ctx_k(arg(a, "--max-context") or arg(a, "--ctx")), "slots": str(entry.get("max_inflight", 1)),
          "vision": ("sim, " + ("GPU" if ec["vision"].get("gpu") else "CPU")) if isinstance(ec.get("vision"), dict) else "não"}
     idle = entry.get("idle_unload_s")
     s["idle"] = "nunca" if idle is None else f"{idle} s"
@@ -85,6 +91,12 @@ def structure(name: str, entry: dict) -> dict:
         if "--mmproj" in a:
             s["vision"] = "sim, GPU sob demanda (Pixtral no engine, 0 MiB residente)"
         s["gpus"] += f" (TP híbrido, {arg(a, '--cpu-threads', '?')} threads CPU)"
+    elif ec.get("arch") == "muse-glimmer":   # mutratta (glimmer): DFlash no --draft, KV q4_1
+        kv = arg(a, "--kv", "f16")
+        s["kv"] = f"{kv} (VRAM)"
+        s["cache"] = "—"
+        d = arg(a, "--draft")
+        s["draft"] = f"DFlash `{os.path.basename(d)}`" if d else "—"
     else:  # strata
         kv = arg(a, "--kv", "f16")
         res = arg(a, "--kv-resident")
@@ -133,7 +145,9 @@ def vram_while_ready(con, model: str, settle_s: float = 30.0):
             continue
         for g, v in con.execute("select gpu_index, vram_used_mib from samples where ts between ? and ?",
                                 (a, min(b, 1e12))).fetchall():
-            per.setdefault(g, []).append(v)
+            if v is not None:
+                per.setdefault(g, []).append(v)
+    per = {g: vals for g, vals in per.items() if vals}
     if not per:
         return None
     return " / ".join(f"{statistics.median(per[g]) / 1024:.1f}".replace(".", ",") for g in sorted(per)) + " GiB"

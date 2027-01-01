@@ -12,6 +12,7 @@
   <div class="brand">orquestrator</div>
   <nav class="tabs" id="tabs" aria-label="Seções">
     <button data-tab="live" class="active">Ao vivo</button>
+    <button data-tab="persistent">Persistente</button>
     <!-- Chat migrado para o Open WebUI (http://127.0.0.1:3000) -->
     <button data-tab="metrics">Métricas</button>
     <button data-tab="consultants">Consultores</button>
@@ -82,6 +83,7 @@
       </details>
       <details class="how"><summary>como ler esta seção</summary><p class="note park-note" id="park-note"></p></details>
     </section>
+
   </section>
 
   <section id="tab-chat" class="tab" hidden>
@@ -113,6 +115,15 @@
         </div>
       </div>
     </div>
+  </section>
+
+  <section id="tab-persistent" class="tab">
+    <section class="sec" id="persistent-panel" aria-labelledby="persistent-title">
+      <div class="sec-head"><h2 id="persistent-title">Modo persistente</h2>
+        <span class="note" id="persistent-head">sessões do opencode2 que invocaram /persistent · prazo, objetivo, diário e resultados intermediários</span></div>
+      <div id="persistent-list" class="persistent-list"><p class="empty">Nenhuma sessão em modo persistente. Use /persistent [duração] &lt;objetivo&gt; numa sessão do opencode2.</p></div>
+      <details class="how"><summary>como ler esta seção</summary><p class="note">O plugin persistent-reasoning do opencode2 é o dono do run; o orquestrador guarda só o espelho (/api/persistent). Passos são chamadas ao modelo; continuações são mensagens automáticas depois de uma resposta sem persistent_done. O último resultado aparece aberto; o histórico e o diário de notas ficam em “ver objetivo, resultados e diário”.</p></details>
+    </section>
   </section>
 
   <section id="tab-metrics" class="tab">

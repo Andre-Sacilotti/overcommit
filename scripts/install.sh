@@ -94,7 +94,10 @@ for step in "${STEPS[@]}"; do
     say "opencode"
     place "$REPO/opencode/opencode.json" "$HOME/.config/opencode/opencode.json" 0600
     mkdir -p "$HOME/.config/opencode/plugins"
-    rsync -a "$REPO/opencode/plugins/oc-context/" "$HOME/.config/opencode/plugins/oc-context/"
+    for p in oc-context prefix-probe; do
+      rsync -a "$REPO/opencode/plugins/$p/" "$HOME/.config/opencode/plugins/$p/"
+    done
+    install -m 0644 "$REPO/opencode/plugins/retry-extend.ts" "$HOME/.config/opencode/plugins/retry-extend.ts"
     echo "  set ORQ_LOCAL_API_KEY in opencode's environment (any value: the scheduler does not check it)"
     ;;
   system)
