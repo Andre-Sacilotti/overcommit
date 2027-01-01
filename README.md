@@ -17,7 +17,9 @@ not, the scheduler and the [engine forks](#engines) may still be useful on their
 ```mermaid
 flowchart LR
     A["opencode, or any<br/>OpenAI client"] -->|":8080/v1"| B["orquestrator<br/>queue, swaps, telemetry"]
-    D["dashboard"] --- B
+    A -.->|"loads"| P["persistent-reasoning plugin<br/>/persistent: UTC deadline, clock, notes"]
+    P -->|"mirror /api/persistent"| B
+    D["dashboard<br/>incl. Persistent tab"] --- B
     B -->|"one model at a time"| E["FRITTATA<br/>4 × Qwen4-35B-A3B"]
     B --> F["maya-ik2-park<br/>Inkling 2 Mini"]
     B --> G["maya-nemochonk-tp<br/>NemoChonk 95B"]
